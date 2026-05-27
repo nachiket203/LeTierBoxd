@@ -1,5 +1,6 @@
 import logging
 import json
+import os
 from pathlib import Path
 
 from typing import Optional, List, Dict, Any
@@ -19,6 +20,7 @@ from services.cache import (
 
 router = APIRouter()
 logger = logging.getLogger("letierboxd")
+DEBUG_BYPASS_CACHE = os.getenv("DEBUG_BYPASS_CACHE", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def normalize_source_name(filename: Optional[str] = None) -> str:
@@ -65,8 +67,23 @@ async def stream_tierlist(db: Session, source_name: str, year: int, films: List[
     async def event_stream():
         try:
             cached = get_fresh_scrape(db, source_name, year)
-            if cached:
+            logger.info(
+                "tierlist stream start source_name=%s year=%s films=%s bypass_cache=%s cached_found=%s",
+                source_name,
+                year,
+                len(films),
+                DEBUG_BYPASS_CACHE,
+                bool(cached),
+            )
+
+            if cached and not DEBUG_BYPASS_CACHE:
                 movies = get_cached_movies(db, cached)
+                logger.info(
+                    "tierlist cache hit source_name=%s year=%s cached_movies=%s",
+                    source_name,
+                    year,
+                    len(movies),
+                )
                 yield json.dumps({"type": "meta", "username": source_name, "year": year, "cached": True, "total": len(movies)}) + "\n"
                 for index, movie in enumerate(movies, start=1):
                     yield json.dumps({"type": "movie", "movie": movie, "index": index, "total": len(movies)}) + "\n"
@@ -99,8 +116,15 @@ async def stream_tierlist(db: Session, source_name: str, year: int, films: List[
                 yield json.dumps({"type": "movie", "movie": movie_payload, "index": len(movies), "total": len(films)}) + "\n"
 
             db.commit()
+            logger.info(
+                "tierlist stream done source_name=%s year=%s resolved_movies=%s",
+                source_name,
+                year,
+                len(movies),
+            )
             yield json.dumps({"type": "done", "cached": False, "movies": len(movies)}) + "\n"
         except Exception:
+            logger.exception("tierlist stream failed source_name=%s year=%s", source_name, year)
             db.rollback()
             yield json.dumps({"type": "error", "detail": "Failed to generate tier list."}) + "\n"
 
