@@ -78,6 +78,15 @@ async def stream_tierlist(db: Session, source_name: str, year: int, films: List[
 
             if cached and not DEBUG_BYPASS_CACHE:
                 movies = get_cached_movies(db, cached)
+                if not movies:
+                    logger.info(
+                        "tierlist cache invalidated source_name=%s year=%s reason=empty_cached_movies",
+                        source_name,
+                        year,
+                    )
+                    cached = None
+
+            if cached and not DEBUG_BYPASS_CACHE:
                 logger.info(
                     "tierlist cache hit source_name=%s year=%s cached_movies=%s",
                     source_name,
