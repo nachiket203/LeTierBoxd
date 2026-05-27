@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from typing import Optional, List, Dict, Any
-from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, Form
+from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, Form, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from database import get_db
@@ -118,6 +118,7 @@ def get_cached_tierlist_response(db: Session, source_name: str, year: int, allow
 
 @router.post("/tierlist")
 async def post_tierlist(
+    request: Request,
     year: int = Form(...),
     file: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db),
@@ -126,7 +127,13 @@ async def post_tierlist(
         if file is None:
             raise HTTPException(status_code=400, detail="Upload a Letterboxd export file to generate a tier list.")
 
-        logger.info("File upload flow started: filename=%s, year=%s", file.filename, year)
+        logger.info(
+            "tierlist request start filename=%s year=%s origin=%s ua=%s",
+            file.filename,
+            year,
+            request.headers.get("origin") if request else None,
+            request.headers.get("user-agent") if request else None,
+        )
         file_bytes = await file.read()
         try:
             films = parse_uploaded_letterboxd_export(file_bytes, file.filename, year)
@@ -135,7 +142,10 @@ async def post_tierlist(
         if not films:
             raise HTTPException(status_code=404, detail="No films found in uploaded file.")
 
+        logger.info("tierlist parsed %s unique films from upload filename=%s", len(films), file.filename)
+
         source_name = normalize_source_name(file.filename)
+        logger.info("tierlist normalized source_name=%s year=%s", source_name, year)
         return await stream_tierlist(db, source_name, year, films)
 
     except HTTPException:
