@@ -1,0 +1,64 @@
+import { useDroppable } from '@dnd-kit/core'
+import { SortableContext, rectSortingStrategy } from '@dnd-kit/sortable'
+import { useSortable } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import MoviePoster from './MoviePoster'
+import { useTierStore } from '../../store/tierStore'
+import { useMobile } from '../../hooks/useMobile'
+
+function SortablePoster({ movie, disabled }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: movie.tmdbId, disabled })
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.3 : 1,
+  }
+
+  return (
+    <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
+      <MoviePoster movie={movie} />
+    </div>
+  )
+}
+
+export default function UnrankedPool({ movies }) {
+  const { setNodeRef } = useDroppable({ id: 'unranked' })
+  const { selectedMovieId, isEditing, isLoading } = useTierStore()
+  const isMobile = useMobile()
+  const showLoadingTiles = isLoading && movies.length === 0
+
+  return (
+    <div className="mt-4">
+      <p className="text-gray-400 text-xs uppercase tracking-widest mb-2 px-1">
+        Unranked — {movies.length} films
+        {!isEditing && isMobile && selectedMovieId && (
+          <span className="ml-2 text-white">← tap a tier to place</span>
+        )}
+      </p>
+
+      <SortableContext
+        items={movies.map((m) => m.tmdbId)}
+        strategy={rectSortingStrategy}
+      >
+        <div
+          ref={setNodeRef}
+          className="flex flex-wrap gap-1"
+        >
+          {showLoadingTiles
+            ? Array.from({ length: 12 }).map((_, index) => (
+                <div
+                  key={`loading-poster-${index}`}
+                  className="aspect-[2/3] animate-pulse rounded-lg border border-white/10 bg-white/5"
+                  style={{ width: 'clamp(60px, 18vw, 88px)' }}
+                />
+              ))
+            : movies.map((movie) => (
+                <SortablePoster key={movie.tmdbId} movie={movie} disabled={isEditing} />
+              ))}
+        </div>
+      </SortableContext>
+    </div>
+  )
+}
