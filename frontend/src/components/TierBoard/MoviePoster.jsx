@@ -1,16 +1,11 @@
 import { useTierStore } from '../../store/tierStore'
 import { useMobile } from '../../hooks/useMobile'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 function PosterImage({ movie, isOverlay = false }) {
   const baseSrc = `https://image.tmdb.org/t/p/w185${movie.posterPath}`
   const [src, setSrc] = useState(baseSrc)
   const [triedInline, setTriedInline] = useState(false)
-
-  useEffect(() => {
-    setSrc(baseSrc)
-    setTriedInline(false)
-  }, [movie.posterPath])
 
   async function handleError() {
     if (triedInline) return
@@ -67,7 +62,7 @@ export default function MoviePoster({ movie, isOverlay = false }) {
       style={{ width: 'clamp(60px, 18vw, 88px)' }}
     >
       {movie.posterPath ? (
-        <PosterImage movie={movie} isOverlay={isOverlay} />
+        <PosterImage key={`${movie.tmdbId}-${movie.posterPath}`} movie={movie} isOverlay={isOverlay} />
       ) : (
         <div
           className="flex w-full items-center justify-center rounded-lg bg-gray-700 p-2 text-center text-xs text-gray-400 shadow-md shadow-black/20"

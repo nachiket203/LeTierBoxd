@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { streamTierList } from './lib/api'
 import { useTierStore } from './store/tierStore'
 import TierBoard from './components/TierBoard/TierBoard'
@@ -71,6 +71,87 @@ const TEMPLATE_BACKGROUNDS = {
   custom: '/custom.jpg',
 }
 
+const BOARD_STORAGE_KEY = 'letierboxd.board.v1'
+
+function readSavedBoardState() {
+  if (typeof window === 'undefined') return null
+
+  try {
+    const raw = window.localStorage.getItem(BOARD_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function writeSavedBoardState(snapshot) {
+  if (typeof window === 'undefined') return
+
+  try {
+    window.localStorage.setItem(BOARD_STORAGE_KEY, JSON.stringify(snapshot))
+  } catch {
+    // Ignore quota/privacy errors.
+  }
+}
+
+function clearSavedBoardState() {
+  if (typeof window === 'undefined') return
+
+  try {
+    window.localStorage.removeItem(BOARD_STORAGE_KEY)
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function getScreenPath(screen) {
+  if (screen === 'template') return '/template'
+  if (screen === 'board') return '/board'
+  return '/'
+}
+
+function getScreenFromPathname(pathname) {
+  if (pathname === '/template') return 'template'
+  if (pathname === '/board') return 'board'
+  return 'home'
+}
+
+function humanizeSlug(value) {
+  return value
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ')
+}
+
+function extractListNameFromUrl(listUrl) {
+  try {
+    const url = new URL(listUrl)
+    const parts = url.pathname.split('/').filter(Boolean)
+    const listIndex = parts.indexOf('list')
+
+    if (listIndex >= 0 && parts[listIndex + 1]) {
+      return humanizeSlug(parts[listIndex + 1])
+    }
+  } catch {
+    // Ignore malformed URLs and fall back to a generic list label.
+  }
+
+  return 'Letterboxd List'
+}
+
+function hasBoardData(board) {
+  if (!board) return false
+
+  const hasUnranked = Array.isArray(board.unranked) && board.unranked.length > 0
+  const hasTieredMovies = Array.isArray(board.tierList)
+    && board.tierList.some((tier) => Array.isArray(board.tierMovies?.[tier.id]) && board.tierMovies[tier.id].length > 0)
+
+  return hasUnranked || hasTieredMovies
+}
+
 function PageShell({ children }) {
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#050816] text-white">
@@ -92,9 +173,9 @@ function Brand({ compact = false, homeButton = false, alignLeft = false, onClick
       <img
         src="/lb.png"
         alt="Letterboxd logo"
-        className={compact ? 'h-12 w-12 rounded-2xl' : 'h-16 w-16 rounded-3xl sm:h-20 sm:w-20'}
+        className={compact ? 'h-14 w-14 rounded-2xl' : 'h-16 w-16 rounded-3xl sm:h-20 sm:w-20'}
       />
-      <div className={`flex flex-col items-start leading-none text-left ${compact ? 'text-lg' : 'text-xl sm:text-2xl'}`}>
+      <div className={`flex flex-col items-start leading-none text-left ${compact ? 'text-xl' : 'text-xl sm:text-2xl'}`}>
         <span className="font-bold text-orange-400">Le</span>
         <span className="mt-1 font-bold text-emerald-300">Tier</span>
         <span className="mt-1 font-bold text-sky-300">Boxd</span>
@@ -131,7 +212,7 @@ function TemplateCard({ template, selected, onSelect }) {
         src={backgroundImage}
         alt=""
         aria-hidden="true"
-        className={`absolute inset-0 h-full w-full object-cover ${template.id === 'letterboxd-user' ? 'object-contain p-8 opacity-[0.2]' : 'opacity-[0.18]'}`}
+        className={`absolute inset-0 h-full w-full object-cover ${template.id === 'letterboxd-user' ? 'object-contain p-8 opacity-[0.35]' : 'opacity-[0.28]'}`}
       />
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.22),transparent_36%)]" />
       <div className="absolute inset-0 bg-slate-950/40" />
@@ -175,7 +256,7 @@ function CustomTemplateCard({ template, onSelect }) {
         src={TEMPLATE_BACKGROUNDS.custom}
         alt=""
         aria-hidden="true"
-        className="absolute inset-0 h-full w-full object-cover opacity-[0.18]"
+        className="absolute inset-0 h-full w-full object-cover opacity-[0.28]"
       />
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(251,191,36,0.18),transparent_32%)]" />
       <div className="absolute inset-0 bg-slate-950/45" />
@@ -251,15 +332,31 @@ function TemplateEditor({ draft, onChange, onApply, onCancel }) {
 }
 
 export default function App() {
-  const [screen, setScreen] = useState('home')
-  const [year, setYear] = useState(String(new Date().getFullYear()))
+  const savedSnapshot = readSavedBoardState()
+  const [screen, setScreen] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const pathScreen = getScreenFromPathname(window.location.pathname)
+      if (pathScreen !== 'home') return pathScreen
+    }
+
+    return hasBoardData(savedSnapshot?.board) ? 'board' : (savedSnapshot?.screen || 'home')
+  })
+  const [loggedInYear, setLoggedInYear] = useState(() => savedSnapshot?.loggedInYear || String(new Date().getFullYear()))
+  const [releasedInYear, setReleasedInYear] = useState(() => savedSnapshot?.releasedInYear || '')
+  const [year] = useState(String(new Date().getFullYear()))
   const [exportFile, setExportFile] = useState(null)
+  const [listUrl, setListUrl] = useState(() => savedSnapshot?.listUrl || '')
+  const [sourceMode, setSourceMode] = useState(() => savedSnapshot?.sourceMode || 'export')
   const exportRootRef = useRef(null)
-  const [selectedTemplate, setSelectedTemplate] = useState(null)
+  const [selectedTemplate, setSelectedTemplate] = useState(() => savedSnapshot?.selectedTemplate || null)
   const [showCustomEditor, setShowCustomEditor] = useState(false)
   const [customTierDraft, setCustomTierDraft] = useState(CUSTOM_TEMPLATE?.tiers || [])
+  const initialBoardRef = useRef(savedSnapshot?.board)
+  const initialScreenRef = useRef(screen)
   const loadAbortRef = useRef(null)
+  const suppressHistoryPushRef = useRef(false)
   const {
+    tierList,
     tierMovies,
     unranked,
     appendMovies,
@@ -270,10 +367,67 @@ export default function App() {
     error,
     setError,
     isEditing,
-    toggleEditing,
+    selectedMovieId,
   } = useTierStore()
 
   const hasMovies = unranked.length > 0 || Object.values(tierMovies).some((tier) => tier.length > 0)
+
+  useEffect(() => {
+    if (!hasBoardData(initialBoardRef.current)) {
+      return
+    }
+
+    useTierStore.setState(initialBoardRef.current)
+  }, [])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+
+    const initialPath = window.location.pathname === '/' ? getScreenPath(initialScreenRef.current) : window.location.pathname
+    const initialUrl = `${window.location.origin}${initialPath}${window.location.search}${window.location.hash}`
+    window.history.replaceState({ screen: initialScreenRef.current }, '', initialUrl)
+
+    const handlePopState = (event) => {
+      suppressHistoryPushRef.current = true
+      setScreen(event.state?.screen || 'home')
+    }
+
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  useEffect(() => {
+    if (suppressHistoryPushRef.current) {
+      suppressHistoryPushRef.current = false
+      return
+    }
+
+    if (typeof window !== 'undefined' && window.history.state?.screen !== screen) {
+      window.history.pushState({ screen }, '', `${window.location.origin}${getScreenPath(screen)}${window.location.search}${window.location.hash}`)
+    }
+
+    const boardSnapshot = {
+      tierList,
+      tierMovies,
+      unranked,
+      isEditing,
+      selectedMovieId,
+    }
+
+    if (!hasBoardData(boardSnapshot)) {
+      return
+    }
+
+    writeSavedBoardState({
+      screen,
+      selectedTemplate,
+      sourceMode,
+      loggedInYear,
+      releasedInYear,
+      listUrl,
+      board: boardSnapshot,
+    })
+  }, [screen, selectedTemplate, sourceMode, loggedInYear, releasedInYear, listUrl, tierList, tierMovies, unranked, isEditing, selectedMovieId])
 
   function stopActiveLoad() {
     if (loadAbortRef.current) {
@@ -285,8 +439,21 @@ export default function App() {
   function handleSubmit(event) {
     event.preventDefault()
 
-    if (!exportFile) {
-      setError('Choose a Letterboxd export file first.')
+    if (sourceMode === 'export' && !exportFile) {
+      setError('Choose your Letterboxd export first.')
+      return
+    }
+
+    if (sourceMode === 'list' && !listUrl.trim()) {
+      setError('Paste a Letterboxd list link first.')
+      return
+    }
+
+    const parsedLoggedInYear = Number.parseInt(loggedInYear, 10)
+    const parsedReleasedInYear = Number.parseInt(releasedInYear, 10)
+
+    if (sourceMode === 'export' && !Number.isInteger(parsedLoggedInYear)) {
+      setError('Enter the year your movies were logged in.')
       return
     }
 
@@ -306,8 +473,10 @@ export default function App() {
     void (async () => {
       try {
         await streamTierList({
-          year,
-          file: exportFile,
+          year: sourceMode === 'export' ? parsedLoggedInYear : year,
+          file: sourceMode === 'export' ? exportFile : null,
+          listUrl: sourceMode === 'list' ? listUrl : '',
+          releasedInYear: sourceMode === 'export' && Number.isInteger(parsedReleasedInYear) ? parsedReleasedInYear : null,
           signal: controller.signal,
           onMovie: (movie) => appendMovies([movie]),
           onDone: () => setLoading(false),
@@ -372,6 +541,11 @@ export default function App() {
     setShowCustomEditor(false)
     setCustomTierDraft(CUSTOM_TEMPLATE?.tiers || [])
     setExportFile(null)
+    setLoggedInYear(String(new Date().getFullYear()))
+    setReleasedInYear('')
+    setListUrl('')
+    setSourceMode('export')
+    clearSavedBoardState()
     resetBoard()
   }
 
@@ -389,7 +563,7 @@ export default function App() {
       stem = stem.trim()
       if (!stem) return 'letterboxd'
       // If still contains separators, take the first meaningful chunk
-      const parts = stem.split(/[_\-\. ]+/).filter(Boolean)
+      const parts = stem.split(/[_. -]+/).filter(Boolean)
       return (parts[0] || stem).slice(0, 32)
     } catch {
       return 'letterboxd'
@@ -397,147 +571,200 @@ export default function App() {
   }
 
   function buildExportFileName() {
-    const username = extractUsernameFromRaw(exportFile?.name || 'letterboxd')
-    const y = year || String(new Date().getFullYear())
-    return `${username}-letierboxd-${y}.png`
+    const sourceLabel = sourceMode === 'list'
+      ? extractListNameFromUrl(listUrl)
+      : extractUsernameFromRaw(exportFile?.name || 'letterboxd')
+    const y = sourceMode === 'export' ? (loggedInYear || String(new Date().getFullYear())) : (year || String(new Date().getFullYear()))
+    return `${sourceLabel.replace(/\s+/g, '-').toLowerCase()}-letierboxd-${y}.png`
+  }
+
+  async function buildBoardImageBlob() {
+    if (!exportRootRef.current) return null
+
+    const { toBlob } = await import('html-to-image')
+
+    const root = exportRootRef.current
+    const container = root.querySelector('.le-tierboard-export-surface') || root
+
+    const boardClone = container.cloneNode(true)
+    const sourceLabel = sourceMode === 'list'
+      ? extractListNameFromUrl(listUrl)
+      : extractUsernameFromRaw(exportFile?.name || 'letterboxd')
+    const header = document.createElement('div')
+    header.className = 'le-export-header'
+    header.style.cssText = 'display:flex;align-items:center;gap:12px;padding:12px 18px;color:white;'
+    const logo = document.createElement('img')
+    logo.src = '/lb.png'
+    logo.alt = 'LeTierBoxd'
+    logo.style.cssText = 'width:48px;height:48px;object-fit:contain;border-radius:8px;'
+    const title = document.createElement('div')
+    title.style.cssText = 'font-weight:700;font-size:18px'
+    title.textContent = sourceMode === 'list'
+      ? sourceLabel
+      : `${sourceLabel}'s Letierboxd ${loggedInYear}`
+    header.appendChild(logo)
+    header.appendChild(title)
+
+    const wrapper = document.createElement('div')
+    wrapper.appendChild(header)
+    wrapper.appendChild(boardClone)
+    const clone = wrapper
+
+    try {
+      clone.style.width = '1460px'
+      clone.style.maxWidth = '1460px'
+      clone.style.margin = '0 auto'
+      clone.style.boxSizing = 'border-box'
+      clone.style.backgroundColor = '#050816'
+      clone.style.padding = '18px'
+      clone.style.overflow = 'hidden'
+      header.style.marginBottom = '12px'
+      boardClone.style.width = '100%'
+      boardClone.style.maxWidth = '100%'
+
+      const rowSelectors = '[class*="overflow-x-auto"], [class*="flex-nowrap"], [class*="sm:flex-wrap"]'
+      const rows = boardClone.querySelectorAll(rowSelectors)
+      rows.forEach(r => {
+        r.style.flexWrap = 'wrap'
+        r.style.overflowX = 'visible'
+        r.style.justifyContent = 'flex-start'
+        r.style.alignItems = 'flex-start'
+        r.style.gap = '8px'
+      })
+
+      const posters = boardClone.querySelectorAll('.movie-poster')
+      posters.forEach(p => {
+        p.style.width = '112px'
+      })
+    } catch {
+      // ignore styling failures
+    }
+
+    try {
+      const classSelectors = ['.le-edit-controls', '.le-share-controls', '.edit-controls', '.edit-tiers', '.tier-edit-button', '.tier-controls', '.unranked-pool', '.UnrankedPool', '.unranked', '.unranked-container']
+      clone.querySelectorAll(classSelectors.join(',')).forEach(n => n.remove())
+
+      const badTextRegex = /(edit tiers|^edit$|unranked|export board|^export$|share board|^share$)/i
+      Array.from(clone.querySelectorAll('button, a')).forEach((el) => {
+        const text = (el.textContent || '').replace(/\s+/g, ' ').trim()
+        if (text && badTextRegex.test(text)) el.remove()
+        try {
+          const aria = (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title'))) || ''
+          if (aria && badTextRegex.test(aria.trim())) el.remove()
+        } catch {
+          // ignore inaccessible aria/title values
+        }
+      })
+
+      Array.from(clone.querySelectorAll('p, span')).forEach((el) => {
+        const text = (el.textContent || '').trim()
+        if (text && /\b(unranked|edit tiers|edit)\b/i.test(text)) el.remove()
+      })
+    } catch {
+      // non-fatal
+    }
+
+    const offscreen = document.createElement('div')
+    offscreen.style.position = 'fixed'
+    offscreen.style.left = '-9999px'
+    offscreen.style.top = '0'
+    offscreen.style.opacity = '0'
+    offscreen.style.pointerEvents = 'none'
+    offscreen.appendChild(clone)
+    document.body.appendChild(offscreen)
+
+    const inlineRestore = await (async () => {
+      const imgs = Array.from(clone.querySelectorAll('img'))
+      const replaced = []
+      await Promise.all(imgs.map(async (img) => {
+        try {
+          const src = img.src
+          if (!src || src.startsWith('data:')) return
+          const res = await fetch(src, { mode: 'cors', cache: 'force-cache' })
+          if (!res.ok) return
+          const blob = await res.blob()
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader()
+            reader.onloadend = () => resolve(reader.result)
+            reader.onerror = reject
+            reader.readAsDataURL(blob)
+          })
+          replaced.push({ img, orig: src })
+          img.src = dataUrl
+        } catch { /* ignore */ }
+      }))
+      return () => replaced.forEach(({ img, orig }) => { img.src = orig })
+    })()
+
+    try {
+      return await toBlob(clone, { cacheBust: true, pixelRatio: 2, backgroundColor: '#050816' })
+    } finally {
+      inlineRestore && inlineRestore()
+      document.body.removeChild(offscreen)
+    }
+  }
+
+  async function downloadBoardImage() {
+    const blob = await buildBoardImageBlob()
+    if (!blob) {
+      throw new Error('Could not generate the board image.')
+    }
+
+    const filename = buildExportFileName()
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onloadend = () => resolve(reader.result)
+      reader.onerror = reject
+      reader.readAsDataURL(blob)
+    })
+
+    const link = document.createElement('a')
+    link.href = dataUrl
+    link.download = filename
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
   }
 
   async function handleShareBoard() {
-    if (!exportRootRef.current) return
     try {
-      const { toPng } = await import('html-to-image')
+      const sourceLabel = sourceMode === 'list'
+        ? extractListNameFromUrl(listUrl)
+        : extractUsernameFromRaw(exportFile?.name || 'letterboxd')
+      const caption = `Made with Letierboxd: https://letierboxd.vercel.app/`
+      const filename = buildExportFileName()
+      const blob = await buildBoardImageBlob()
 
-      // source container (wrap containing header + board)
-      const root = exportRootRef.current
-      const container = root.querySelector('.le-tierboard-export-surface') || root
-
-      // clone the board container only, then build a small header above it
-      const boardClone = container.cloneNode(true)
-      const username = extractUsernameFromRaw(exportFile?.name || 'letterboxd')
-      const header = document.createElement('div')
-      header.className = 'le-export-header'
-      header.style.cssText = 'display:flex;align-items:center;gap:12px;padding:12px 18px;color:white;'
-      const logo = document.createElement('img')
-      logo.src = '/lb.png'
-      logo.alt = 'LeTierBoxd'
-      logo.style.cssText = 'width:48px;height:48px;object-fit:contain;border-radius:8px;'
-      const title = document.createElement('div')
-      title.style.cssText = 'font-weight:700;font-size:18px'
-      title.textContent = `${username}'s Letierboxd ${year}`
-      header.appendChild(logo)
-      header.appendChild(title)
-
-      const wrapper = document.createElement('div')
-      wrapper.appendChild(header)
-      wrapper.appendChild(boardClone)
-      const clone = wrapper
-
-      // force a portrait-friendly width and ensure the board wraps posters
-      try {
-        clone.style.width = '1460px'
-        clone.style.maxWidth = '1460px'
-        clone.style.margin = '0 auto'
-        clone.style.boxSizing = 'border-box'
-        clone.style.backgroundColor = '#050816'
-        clone.style.padding = '18px'
-        clone.style.overflow = 'hidden'
-        header.style.marginBottom = '12px'
-        boardClone.style.width = '100%'
-        boardClone.style.maxWidth = '100%'
-
-        // force row containers to wrap instead of scrolling horizontally
-        const rowSelectors = '[class*="overflow-x-auto"], [class*="flex-nowrap"], [class*="sm:flex-wrap"]'
-        const rows = boardClone.querySelectorAll(rowSelectors)
-        rows.forEach(r => {
-          r.style.flexWrap = 'wrap'
-          r.style.overflowX = 'visible'
-          r.style.justifyContent = 'flex-start'
-          r.style.alignItems = 'flex-start'
-          r.style.gap = '8px'
-        })
-
-        // make posters a consistent export-friendly size
-        const posters = boardClone.querySelectorAll('.movie-poster')
-        posters.forEach(p => {
-          p.style.width = '112px'
-        })
-      } catch (e) {
-        // ignore styling failures
+      if (!blob) {
+        throw new Error('Could not generate the share image.')
       }
 
-      // remove UI controls we don't want in the exported image (edit buttons, unranked pool, export button, etc.)
-      try {
-        const classSelectors = ['.le-edit-controls', '.le-share-controls', '.edit-controls', '.edit-tiers', '.tier-edit-button', '.tier-controls', '.unranked-pool', '.UnrankedPool', '.unranked', '.unranked-container']
-        clone.querySelectorAll(classSelectors.join(',')).forEach(n => n.remove())
+      if (typeof navigator !== 'undefined' && navigator.share) {
+        const file = new File([blob], filename, { type: 'image/png' })
+        const shareData = {
+          title: sourceMode === 'list' ? sourceLabel : `${sourceLabel}'s Letierboxd`,
+          text: caption,
+          files: [file],
+        }
 
-        // remove any explicit buttons or links that are clearly export/edit/unranked controls
-        const badTextRegex = /(edit tiers|^edit$|unranked|export board|^export$|share board|^share$)/i
-        Array.from(clone.querySelectorAll('button, a')).forEach((el) => {
-          const text = (el.textContent || '').replace(/\s+/g, ' ').trim()
-          if (text && badTextRegex.test(text)) el.remove()
-          try {
-            const aria = (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title'))) || ''
-            if (aria && badTextRegex.test(aria.trim())) el.remove()
-          } catch (e) {}
-        })
-
-        // remove any small textual labels that explicitly say "Unranked" or "Edit Tiers"
-        Array.from(clone.querySelectorAll('p, span')).forEach((el) => {
-          const text = (el.textContent || '').trim()
-          if (text && /\b(unranked|edit tiers|edit)\b/i.test(text)) el.remove()
-        })
-      } catch (e) {
-        // non-fatal
+        if (navigator.canShare?.(shareData)) {
+          await navigator.share(shareData)
+          return
+        }
       }
 
-      // render offscreen
-      const offscreen = document.createElement('div')
-      offscreen.style.position = 'fixed'
-      offscreen.style.left = '-9999px'
-      offscreen.style.top = '0'
-      offscreen.style.opacity = '0'
-      offscreen.style.pointerEvents = 'none'
-      offscreen.appendChild(clone)
-      document.body.appendChild(offscreen)
-
-      // inline images to avoid CORS taint
-      const inlineRestore = await (async () => {
-        const imgs = Array.from(clone.querySelectorAll('img'))
-        const replaced = []
-        await Promise.all(imgs.map(async (img) => {
-          try {
-            const src = img.src
-            if (!src || src.startsWith('data:')) return
-            const res = await fetch(src, { mode: 'cors', cache: 'force-cache' })
-            if (!res.ok) return
-            const blob = await res.blob()
-            const dataUrl = await new Promise((resolve, reject) => {
-              const reader = new FileReader()
-              reader.onloadend = () => resolve(reader.result)
-              reader.onerror = reject
-              reader.readAsDataURL(blob)
-            })
-            replaced.push({ img, orig: src })
-            img.src = dataUrl
-          } catch { /* ignore */ }
-        }))
-        return () => replaced.forEach(({ img, orig }) => { img.src = orig })
-      })()
-
-      const dataUrl = await toPng(clone, { cacheBust: true, pixelRatio: 2, backgroundColor: '#050816' })
-
-      inlineRestore && inlineRestore()
-      document.body.removeChild(offscreen)
-
-      const link = document.createElement('a')
-      link.href = dataUrl
-      link.download = buildExportFileName()
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
+      await downloadBoardImage()
 
     } catch (err) {
       console.error('Export failed', err)
+    }
+  }
+
+  async function handleSaveBoard() {
+    try {
+      await downloadBoardImage()
+    } catch (err) {
+      console.error('Save failed', err)
     }
   }
 
@@ -612,7 +839,7 @@ export default function App() {
 
               {hasMovies ? (
               <div className="le-tierboard-export-surface">
-                <TierBoard templateId={selectedTemplate} onBack={resetToHome} onShare={handleShareBoard} />
+                <TierBoard templateId={selectedTemplate} onBack={resetToHome} onShare={handleShareBoard} onSave={handleSaveBoard} />
               </div>
             ) : (
             <div className="rounded-[2rem] border border-white/10 bg-slate-950/70 p-8 text-center text-slate-300 shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur">
@@ -624,6 +851,7 @@ export default function App() {
             </div>
           )}
           </div>
+
         </div>
       </PageShell>
     )
@@ -639,76 +867,168 @@ export default function App() {
         <section className="overflow-hidden rounded-[2rem] border border-white/10 bg-slate-950/75 p-5 shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur sm:p-6">
           <div className="grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-start">
             <div>
-              <p className="text-sm font-semibold uppercase tracking-[0.35em] text-emerald-300/80">Upload your export</p>
+              <p className="text-sm font-semibold uppercase tracking-[0.35em] text-emerald-300/80">Choose your source</p>
               <h1 className="mt-3 max-w-2xl text-4xl font-semibold tracking-tight text-white sm:text-5xl">
-                Turn a Letterboxd export into a board worth arguing about.
+                Turn your Letterboxd stuff into a board worth arguing about.
               </h1>
               <p className="mt-4 max-w-2xl text-base leading-7 text-slate-300 sm:text-lg">
-                Upload your file, pick a template, and keep ranking while posters stream into the pool.
+                Use your own export, or paste a public Letterboxd list link. Pick a template and the posters will start showing up right away.
               </p>
 
               <div className="mt-5 rounded-2xl border border-amber-400/25 bg-amber-400/10 px-4 py-3 text-sm leading-6 text-amber-100">
-                The Letterboxd mobile app is not recommended. It tends to crash, so use a browser for the export instead.
+                Best results: open Letterboxd in a browser, then either export your diary or copy a list link.
               </div>
             </div>
 
-            <div className="rounded-[1.75rem] border border-white/10 bg-white/5 p-5 shadow-xl shadow-black/15 backdrop-blur">
+            <div className="relative overflow-hidden rounded-[1.85rem] border border-white/10 bg-gradient-to-b from-white/8 to-white/4 p-5 shadow-2xl shadow-black/20 backdrop-blur">
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/50 to-transparent" />
               <form onSubmit={handleSubmit} className="space-y-4">
-                <label className="block cursor-pointer">
-                  <input
-                    type="file"
-                    accept=".zip,.csv,.xlsx,.xlsm"
-                    className="hidden"
-                    onChange={(event) => setExportFile(event.target.files?.[0] ?? null)}
-                  />
-
-                  <div className="rounded-[1.4rem] border border-dashed border-white/15 bg-black/20 px-4 py-4 transition hover:border-amber-300/40 hover:bg-white/5">
-                    <div className="flex items-center gap-4">
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-400/10 text-xl">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSourceMode('export')
+                      setError(null)
+                    }}
+                    className={`group rounded-[1.35rem] border px-4 py-4 text-left transition ${
+                      sourceMode === 'export'
+                        ? 'border-amber-300/70 bg-amber-300/12 shadow-[0_0_0_1px_rgba(251,191,36,0.08)]'
+                        : 'border-white/10 bg-black/15 hover:border-white/20 hover:bg-white/5'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-amber-400/10 text-lg transition group-hover:bg-amber-400/15">
                         📦
                       </div>
-                      <div className="min-w-0">
-                        <div className="truncate text-base font-semibold text-white">
-                          {exportFile ? exportFile.name : 'Drop your Letterboxd export ZIP or workbook'}
-                        </div>
-                        <div className="mt-1 text-xs uppercase tracking-[0.28em] text-slate-400">ZIP, CSV, XLSX accepted</div>
+                      <div>
+                        <div className="text-base font-semibold text-white">Use my export</div>
+                        <p className="mt-1 text-sm leading-6 text-slate-300">Upload the ZIP you downloaded from Letterboxd.</p>
                       </div>
                     </div>
-                  </div>
-                </label>
+                  </button>
 
-                <div className="grid gap-3 sm:grid-cols-[0.9fr_1.1fr]">
-                  <input
-                    className="min-h-12 w-full rounded-2xl border border-white/12 bg-white/5 px-4 py-3 text-base text-white placeholder:text-slate-400 outline-none transition focus:border-amber-400/60 focus:ring-2 focus:ring-amber-400/20"
-                    placeholder="Year (e.g. 2024)"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    value={year}
-                    onChange={(event) => setYear(event.target.value)}
-                    required
-                  />
                   <button
-                    type="submit"
-                    disabled={isLoading}
-                    className="min-h-12 rounded-2xl bg-amber-400 px-5 py-3 font-semibold text-slate-900 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-60"
+                    type="button"
+                    onClick={() => {
+                      setSourceMode('list')
+                      setError(null)
+                    }}
+                    className={`group rounded-[1.35rem] border px-4 py-4 text-left transition ${
+                      sourceMode === 'list'
+                        ? 'border-amber-300/70 bg-amber-300/12 shadow-[0_0_0_1px_rgba(251,191,36,0.08)]'
+                        : 'border-white/10 bg-black/15 hover:border-white/20 hover:bg-white/5'
+                    }`}
                   >
-                    {isLoading ? 'Building…' : 'Generate'}
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-sky-400/10 text-lg transition group-hover:bg-sky-400/15">
+                        🔗
+                      </div>
+                      <div>
+                        <div className="text-base font-semibold text-white">Use a list link</div>
+                        <p className="mt-1 text-sm leading-6 text-slate-300">Paste any public Letterboxd list and pull the films from it.</p>
+                      </div>
+                    </div>
                   </button>
                 </div>
 
-                <a
-                  href="https://letterboxd.com/data/export/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-amber-400/30 bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950 shadow-md transition hover:bg-amber-300"
-                  aria-label="Open Letterboxd direct export page"
-                >
-                  Download Letterboxd export
-                </a>
+                {sourceMode === 'export' ? (
+                  <label className="block cursor-pointer">
+                    <input
+                      type="file"
+                      accept=".zip,.csv,.xlsx,.xlsm"
+                      className="hidden"
+                      onChange={(event) => {
+                        setExportFile(event.target.files?.[0] ?? null)
+                        setError(null)
+                      }}
+                    />
 
-                <p className="text-xs leading-5 text-slate-400">
-                  Use the browser export page if the app gives you trouble. The direct link is the quickest path to the ZIP.
-                </p>
+                    <div className="rounded-[1.4rem] border border-dashed border-white/15 bg-black/20 px-4 py-4 transition hover:border-amber-300/40 hover:bg-white/5">
+                      <div className="flex items-center gap-4">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-400/10 text-xl">
+                          📦
+                        </div>
+                        <div className="min-w-0">
+                          <div className="truncate text-base font-semibold text-white">
+                            {exportFile ? exportFile.name : 'Tap to choose your Letterboxd export'}
+                          </div>
+                          <div className="mt-1 text-xs uppercase tracking-[0.28em] text-slate-400">ZIP, CSV, XLSX accepted</div>
+                        </div>
+                      </div>
+                    </div>
+                  </label>
+                ) : (
+                  <div className="space-y-2">
+                    <label className="text-xs font-semibold uppercase tracking-[0.28em] text-slate-400">
+                      Paste a public Letterboxd list link
+                    </label>
+                    <input
+                      className="min-h-12 w-full rounded-2xl border border-white/12 bg-white/5 px-4 py-3 text-base text-white placeholder:text-slate-400 outline-none transition focus:border-amber-400/60 focus:ring-2 focus:ring-amber-400/20"
+                      placeholder="https://letterboxd.com/official/list/top-250-films-with-the-most-fans/"
+                      value={listUrl}
+                      onChange={(event) => {
+                        setListUrl(event.target.value)
+                        setError(null)
+                      }}
+                    />
+                    <p className="text-xs leading-5 text-slate-400">You can paste any public list page on Letterboxd.</p>
+                  </div>
+                )}
+
+                {sourceMode === 'export' ? (
+                  <>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-2">
+                        <label className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-400 whitespace-nowrap">
+                          Logged in
+                        </label>
+                        <input
+                          className="min-h-12 w-full rounded-2xl border border-white/12 bg-white/5 px-4 py-3 text-base text-white placeholder:text-slate-400 outline-none transition focus:border-amber-400/60 focus:ring-2 focus:ring-amber-400/20"
+                          placeholder="2024"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          value={loggedInYear}
+                          onChange={(event) => setLoggedInYear(event.target.value)}
+                          required
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <label className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-400 whitespace-nowrap">
+                          Released in (optional)
+                        </label>
+                        <input
+                          className="min-h-12 w-full rounded-2xl border border-white/12 bg-white/5 px-4 py-3 text-base text-white placeholder:text-slate-400 outline-none transition focus:border-amber-400/60 focus:ring-2 focus:ring-amber-400/20"
+                          placeholder="2019"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          value={releasedInYear}
+                          onChange={(event) => setReleasedInYear(event.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={isLoading}
+                      className="min-h-14 w-full rounded-2xl bg-amber-400 px-5 py-4 text-lg font-semibold text-slate-900 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {isLoading ? 'Building…' : 'Generate'}
+                    </button>
+
+                  </>
+                ) : (
+                  <div>
+                    <input type="hidden" value={year} readOnly />
+                    <button
+                      type="submit"
+                      disabled={isLoading}
+                      className="min-h-14 w-full rounded-2xl bg-amber-400 px-5 py-4 text-lg font-semibold text-slate-900 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {isLoading ? 'Building…' : 'Generate'}
+                    </button>
+                  </div>
+                )}
               </form>
             </div>
           </div>
