@@ -33,6 +33,9 @@ def get_fresh_scrape(db: Session, username: str, year: int, allow_stale: bool = 
     if allow_stale:
         return cache
 
+    if cache.scraped_at is None:
+        return None
+
     age = datetime.now(timezone.utc) - cache.scraped_at.replace(tzinfo=timezone.utc)
     if age > timedelta(hours=SCRAPE_TTL_HOURS):
         return None
@@ -65,9 +68,11 @@ def get_or_create_movie(db: Session, tmdb_data: Dict[str, Any]) -> Movie:
 
     if movie:
         # Refresh if TMDb data is stale
-        age = datetime.now(timezone.utc) - movie.tmdb_fetched_at.replace(tzinfo=timezone.utc)
-        if age < timedelta(days=TMDB_TTL_DAYS):
-            return movie
+        fetched_at = movie.tmdb_fetched_at
+        if fetched_at is not None:
+            age = datetime.now(timezone.utc) - fetched_at.replace(tzinfo=timezone.utc)
+            if age < timedelta(days=TMDB_TTL_DAYS):
+                return movie
 
     if not movie:
         movie = Movie(tmdb_id=tmdb_data["id"])
@@ -83,21 +88,22 @@ def get_or_create_movie(db: Session, tmdb_data: Dict[str, Any]) -> Movie:
     return movie
 
 
-def save_scrape(db: Session, username: str, year: int, films: list) -> ScrapeCache:
+def save_scrape(db: Session, username: str, year: int, films: list, movie_count: Optional[int] = None) -> ScrapeCache:
     """Create or update a scrape cache entry without deleting history rows."""
     existing = _find_scrape(db, username, year)
+    count = len(films) if movie_count is None else movie_count
 
     if existing:
         db.query(UserWatchedMovie).filter_by(scrape_cache_id=existing.id).delete(synchronize_session=False)
         existing.letterboxd_user = username.lower()
         existing.scraped_at = datetime.now(timezone.utc)
-        existing.movie_count = len(films)
+        existing.movie_count = count
         scrape = existing
     else:
         scrape = ScrapeCache(
             letterboxd_user=username.lower(),
             year=year,
-            movie_count=len(films),
+            movie_count=count,
         )
         db.add(scrape)
 

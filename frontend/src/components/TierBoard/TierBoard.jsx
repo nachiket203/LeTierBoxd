@@ -2,7 +2,7 @@ import {
   DndContext, DragOverlay, PointerSensor, TouchSensor,
   useSensor, useSensors, pointerWithin, rectIntersection,
 } from '@dnd-kit/core'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTierStore } from '../../store/tierStore'
 import TierRow from './TierRow'
 import UnrankedPool from './UnrankedPool'
@@ -14,10 +14,18 @@ function customCollision(args) {
   return hits.length > 0 ? hits : rectIntersection(args)
 }
 
-export default function TierBoard({ onShare }) {
+export default function TierBoard({ onShare, onSave }) {
   const { tierList, tierMovies, unranked, moveMovie, addTier, isEditing, toggleEditing } = useTierStore()
   const [activeMovie, setActiveMovie] = useState(null)
+  const [showSaveButton, setShowSaveButton] = useState(false)
+  const saveRevealTimerRef = useRef(null)
   const isMobile = useMobile()
+
+  useEffect(() => () => {
+    if (saveRevealTimerRef.current) {
+      clearTimeout(saveRevealTimerRef.current)
+    }
+  }, [])
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -50,6 +58,17 @@ export default function TierBoard({ onShare }) {
     const toList = to === 'unranked' ? unranked : (tierMovies[to] || [])
     const toIndex = toList.findIndex(m => m.tmdbId === over.id)
     moveMovie(active.id, from, to, toIndex)
+  }
+
+  function handleShareClick() {
+    if (saveRevealTimerRef.current) {
+      clearTimeout(saveRevealTimerRef.current)
+    }
+
+    onShare && onShare()
+    saveRevealTimerRef.current = setTimeout(() => {
+      setShowSaveButton(true)
+    }, 5000)
   }
 
   return (
@@ -97,15 +116,24 @@ export default function TierBoard({ onShare }) {
           <UnrankedPool movies={unranked} />
         </div>
 
-        {/* Share button below the pool */}
-        <div className="le-share-controls mt-4 flex items-center justify-center">
+        {/* Share and save buttons below the pool */}
+        <div className="le-share-controls mt-4 flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
-            onClick={() => onShare && onShare()}
+            onClick={handleShareClick}
             className="rounded-xl border border-sky-400 bg-sky-400/10 px-5 py-2 text-sm font-semibold text-sky-100 hover:bg-sky-400/20"
           >
             Share
           </button>
+          {showSaveButton && (
+            <button
+              type="button"
+              onClick={() => onSave && onSave()}
+              className="rounded-xl border border-white/15 bg-white/5 px-5 py-2 text-sm font-semibold text-slate-100 hover:bg-white/10"
+            >
+              Save image
+            </button>
+          )}
         </div>
 
         <DragOverlay>
