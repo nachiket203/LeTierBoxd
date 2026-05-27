@@ -4,6 +4,7 @@ import logging
 import re
 from collections import defaultdict
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional, Dict
 
 from sqlalchemy import text
@@ -20,7 +21,10 @@ MAINTENANCE_KEY = "normalize_export_cache_and_prune_mismatched_years_v2"
 
 
 def normalize_source_name(value: str) -> str:
-    cleaned = value.strip().lower()
+    cleaned = Path(value.strip()).name.lower()
+    if cleaned.endswith(".zip"):
+        cleaned = cleaned[:-4]
+
     match = LEGACY_PATTERN.match(cleaned)
     if match:
         return match.group(1)
@@ -29,7 +33,7 @@ def normalize_source_name(value: str) -> str:
         cleaned = cleaned.removeprefix("letterboxd-")
         timestamp_match = re.match(r"^(.+?)-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-utc$", cleaned)
         if timestamp_match:
-          return timestamp_match.group(1)
+            return timestamp_match.group(1)
 
         return cleaned
 
