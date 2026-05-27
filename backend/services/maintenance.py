@@ -26,7 +26,12 @@ def normalize_source_name(value: str) -> str:
         return match.group(1)
 
     if cleaned.startswith("letterboxd-"):
-        return cleaned.removeprefix("letterboxd-")
+        cleaned = cleaned.removeprefix("letterboxd-")
+        timestamp_match = re.match(r"^(.+?)-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-utc$", cleaned)
+        if timestamp_match:
+          return timestamp_match.group(1)
+
+        return cleaned
 
     return cleaned
 

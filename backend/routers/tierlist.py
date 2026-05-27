@@ -17,18 +17,11 @@ from services.cache import (
     save_scrape,
     save_watched_movie,
 )
+from services.maintenance import normalize_source_name
 
 router = APIRouter()
 logger = logging.getLogger("letierboxd")
 DEBUG_BYPASS_CACHE = os.getenv("DEBUG_BYPASS_CACHE", "").strip().lower() in {"1", "true", "yes", "on"}
-
-
-def normalize_source_name(filename: Optional[str] = None) -> str:
-    if not filename:
-        return "upload"
-
-    stem = Path(filename).stem.lower()
-    return stem or "upload"
 
 async def build_tierlist(db: Session, source_name: str, year: int, films: List[Dict[str, Any]]):
     logger.info("Building tier list for %s (%s films)", source_name, len(films))
