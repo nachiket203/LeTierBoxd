@@ -32,7 +32,7 @@ const TEMPLATE_CHOICES = [
     id: 'letterboxd-user',
     label: 'Letterboxd User',
     description: 'Pure diary energy — from instant five-star to logging it in quiet shame.',
-    tiers: ['Four Favourites', 'Instant 5-star', 'Good Enough', 'Logged and Forgotten', 'Ashamed to Log'],
+    tiers: ['Four Favourites', '🌟🌟🌟🌟', 'Good Enough', 'Logged and Forgotten', 'Ashamed to Log'],
   },
   {
     id: 'underrated-overrated',
@@ -72,6 +72,10 @@ const TEMPLATE_BACKGROUNDS = {
 }
 
 const BOARD_STORAGE_KEY = 'letierboxd.board.v1'
+const EXPORT_FILE_DB_NAME = 'letierboxd.export-file.v1'
+const EXPORT_FILE_STORE_NAME = 'export-file'
+const EXPORT_FILE_STORAGE_KEY = 'primary'
+const EXPORT_BUTTON_HIGHLIGHT_KEY = 'letierboxd.export-button-highlighted.v1'
 
 function readSavedBoardState() {
   if (typeof window === 'undefined') return null
@@ -82,6 +86,83 @@ function readSavedBoardState() {
     return parsed && typeof parsed === 'object' ? parsed : null
   } catch {
     return null
+
+function openExportFileDb() {
+  return new Promise((resolve, reject) => {
+    const request = window.indexedDB.open(EXPORT_FILE_DB_NAME, 1)
+
+    request.onupgradeneeded = () => {
+      const db = request.result
+      if (!db.objectStoreNames.contains(EXPORT_FILE_STORE_NAME)) {
+        db.createObjectStore(EXPORT_FILE_STORE_NAME)
+      }
+    }
+
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+}
+
+function normalizeStoredExportFile(storedFile) {
+  if (!storedFile) return null
+  if (typeof File !== 'undefined' && storedFile instanceof File) return storedFile
+  if (storedFile instanceof Blob) {
+    return new File([storedFile], storedFile.name || 'letterboxd-export', {
+      type: storedFile.type || 'application/octet-stream',
+      lastModified: storedFile.lastModified || Date.now(),
+    })
+  }
+
+  return null
+}
+
+async function readSavedExportFile() {
+  if (typeof window === 'undefined' || !window.indexedDB) return null
+
+  try {
+    const db = await openExportFileDb()
+
+    try {
+      const storedFile = await new Promise((resolve, reject) => {
+        const transaction = db.transaction(EXPORT_FILE_STORE_NAME, 'readonly')
+        const store = transaction.objectStore(EXPORT_FILE_STORE_NAME)
+        const request = store.get(EXPORT_FILE_STORAGE_KEY)
+
+        request.onsuccess = () => resolve(request.result)
+        request.onerror = () => reject(request.error)
+        transaction.onerror = () => reject(transaction.error)
+      })
+
+      return normalizeStoredExportFile(storedFile)
+    } finally {
+      db.close()
+    }
+  } catch {
+    return null
+  }
+}
+
+async function saveExportFile(file) {
+  if (typeof window === 'undefined' || !window.indexedDB) return
+
+  try {
+    const db = await openExportFileDb()
+
+    try {
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction(EXPORT_FILE_STORE_NAME, 'readwrite')
+        const store = transaction.objectStore(EXPORT_FILE_STORE_NAME)
+        store.put(file, EXPORT_FILE_STORAGE_KEY)
+        transaction.oncomplete = () => resolve()
+        transaction.onerror = () => reject(transaction.error)
+      })
+    } finally {
+      db.close()
+    }
+  } catch {
+    // Ignore browser storage failures.
+  }
+}
   }
 }
 
@@ -109,6 +190,10 @@ function getScreenFromPathname(pathname) {
   if (pathname === '/template') return 'template'
   if (pathname === '/tierbox' || pathname === '/board') return 'tierbox'
   return 'home'
+}
+
+function isKnownPathname(pathname) {
+  return pathname === '/' || pathname === '/template' || pathname === '/tierbox' || pathname === '/board'
 }
 
 function humanizeSlug(value) {
@@ -361,6 +446,7 @@ export default function App() {
   const [exportFile, setExportFile] = useState(null)
   const [listUrl, setListUrl] = useState(() => savedSnapshot?.listUrl || '')
   const [sourceMode, setSourceMode] = useState(() => savedSnapshot?.sourceMode || 'export')
+  const [showExportButtonHighlight, setShowExportButtonHighlight] = useState(false)
   const exportRootRef = useRef(null)
   const [selectedTemplate, setSelectedTemplate] = useState(() => savedSnapshot?.selectedTemplate || null)
   const [showCustomEditor, setShowCustomEditor] = useState(false)
@@ -394,9 +480,12 @@ export default function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return
 
-    const initialPath = window.location.pathname === '/' ? getScreenPath(initialScreenRef.current) : window.location.pathname
+    const currentPathname = window.location.pathname
+    const initialPath = isKnownPathname(currentPathname)
+      ? (currentPathname === '/' ? getScreenPath(initialScreenRef.current) : currentPathname)
+      : '/'
     const initialUrl = `${window.location.origin}${initialPath}${window.location.search}${window.location.hash}`
-    window.history.replaceState({ screen: initialScreenRef.current }, '', initialUrl)
+    window.history.replaceState({ screen: isKnownPathname(currentPathname) ? initialScreenRef.current : 'home' }, '', initialUrl)
 
     const handlePopState = (event) => {
       suppressHistoryPushRef.current = true
@@ -406,6 +495,39 @@ export default function App() {
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || sourceMode !== 'export' || showExportButtonHighlight) return
+
+    try {
+      if (window.localStorage.getItem(EXPORT_BUTTON_HIGHLIGHT_KEY)) return
+      window.localStorage.setItem(EXPORT_BUTTON_HIGHLIGHT_KEY, '1')
+    } catch {
+      return
+    }
+
+    setShowExportButtonHighlight(true)
+    const timer = window.setTimeout(() => setShowExportButtonHighlight(false), 2400)
+    return () => window.clearTimeout(timer)
+  }, [sourceMode, showExportButtonHighlight])
+
+  useEffect(() => {
+    if (sourceMode !== 'export' || exportFile) return
+
+    let cancelled = false
+
+    void (async () => {
+      const savedExportFile = await readSavedExportFile()
+      if (cancelled) return
+      if (savedExportFile) {
+        setExportFile(savedExportFile)
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [exportFile, sourceMode])
 
   useEffect(() => {
     if (suppressHistoryPushRef.current) {
@@ -537,7 +659,6 @@ export default function App() {
     setSelectedTemplate(null)
     setShowCustomEditor(false)
     setCustomTierDraft(CUSTOM_TEMPLATE?.tiers || [])
-    setExportFile(null)
     setLoggedInYear(String(new Date().getFullYear()))
     setReleasedInYear('')
     setListUrl('')
@@ -748,6 +869,15 @@ export default function App() {
     }
   }
 
+  async function handleExportFileChange(file) {
+    setExportFile(file)
+    setError(null)
+
+    if (file) {
+      await saveExportFile(file)
+    }
+  }
+
   // ─── Template screen ──────────────────────────────────────────────────────
 
   if (screen === 'template') {
@@ -756,9 +886,6 @@ export default function App() {
         <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
           <header className="flex flex-col items-center gap-4 text-center">
             <Brand compact homeButton onClick={resetToHome} />
-            <div className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold uppercase tracking-[0.3em] text-slate-300 backdrop-blur">
-              Step 2 — Choose your voice
-            </div>
           </header>
 
           <section className="mt-8 rounded-[2rem] border border-white/10 bg-slate-950/70 p-6 shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur sm:p-8">
@@ -769,15 +896,6 @@ export default function App() {
               <h1 className="mt-3 text-4xl font-semibold tracking-tight text-white sm:text-5xl">
                 How do you talk about film?
               </h1>
-              <p className="mt-4 text-base leading-7 text-slate-300 sm:text-lg">
-                Pick a template and Tierbox opens immediately — posters keep streaming in as each film resolves.
-                {isLoading && (
-                  <span className="ml-2 inline-flex items-center gap-1.5 text-emerald-300">
-                    <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-                    Still loading your films…
-                  </span>
-                )}
-              </p>
             </div>
           </section>
 
@@ -873,9 +991,6 @@ export default function App() {
 
             {/* Left — hero copy */}
             <div className="border-b border-white/8 p-6 sm:p-8 lg:border-b-0 lg:border-r">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.4em] text-emerald-300/80">
-                Step 1 — Load your films
-              </p>
               <h1 className="mt-4 max-w-lg text-4xl font-semibold leading-[1.1] tracking-tight text-white sm:text-5xl">
                 Every film you watched,{' '}
                 <span className="text-amber-300">ranked the way it deserves.</span>
@@ -884,24 +999,9 @@ export default function App() {
                 Upload your Letterboxd export or drop in a public list link. Pick a template, drag your posters into place, and share the discourse.
               </p>
 
-              {/* Feature pills */}
-              <div className="mt-6 flex flex-wrap gap-2">
-                {['Drag & drop', 'Mobile friendly', 'Share as image', 'Custom tiers'].map((feat) => (
-                  <span
-                    key={feat}
-                    className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-slate-300"
-                  >
-                    {feat}
-                  </span>
-                ))}
-              </div>
-
-              {/* Pro tip */}
               <div className="mt-6 rounded-2xl border border-sky-400/20 bg-sky-400/8 px-4 py-3 text-sm leading-6 text-sky-200/80">
-                <span className="font-semibold text-sky-300">Pro tip —</span>{' '}
-                download your Letterboxd export from{' '}
-                <span className="text-white">Settings → Import & Export</span>, or
-                paste any public list link. Either way, posters start loading straight away.
+                <span className="font-semibold text-sky-300">Best route —</span>{' '}
+                Letterboxd’s app can be flaky when you try to export. Use the browser download button on the right, sign in there, and grab the file directly. That is the most reliable path.
               </div>
             </div>
 
@@ -956,14 +1056,50 @@ export default function App() {
 
                 {sourceMode === 'export' ? (
                   <>
-                    <a
-                      href="https://letterboxd.com/data/export/"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-white/12 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition hover:border-amber-300/40 hover:bg-white/10"
-                    >
-                      <span>↓</span> Download your Letterboxd export
-                    </a>
+                    <div className="relative">
+                      {showExportButtonHighlight && (
+                        <svg
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -inset-1 h-[calc(100%+8px)] w-[calc(100%+8px)] overflow-visible"
+                          viewBox="0 0 100 100"
+                          preserveAspectRatio="none"
+                        >
+                          <rect
+                            x="1"
+                            y="1"
+                            width="98"
+                            height="98"
+                            rx="10"
+                            fill="none"
+                            stroke="rgba(251,191,36,0.95)"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeDasharray="90 320"
+                            strokeDashoffset="410"
+                            style={{ animation: 'tierbox-border-sweep 2.2s ease-out 1' }}
+                          />
+                          <rect
+                            x="1"
+                            y="1"
+                            width="98"
+                            height="98"
+                            rx="10"
+                            fill="none"
+                            stroke="rgba(96,165,250,0.35)"
+                            strokeWidth="1"
+                          />
+                        </svg>
+                      )}
+                      <a
+                        href="https://letterboxd.com/data/export/"
+                        target="_blank"
+                        rel="noreferrer"
+                        title="Dont worry, its from the official source"
+                        className="relative z-10 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-white/12 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition hover:border-amber-300/40 hover:bg-white/10"
+                      >
+                        <span>↓</span> Download your Letterboxd export
+                      </a>
+                    </div>
 
                     <label className="block cursor-pointer">
                       <input
@@ -971,8 +1107,7 @@ export default function App() {
                         accept=".zip,.csv,.xlsx,.xlsm"
                         className="hidden"
                         onChange={(event) => {
-                          setExportFile(event.target.files?.[0] ?? null)
-                          setError(null)
+                          void handleExportFileChange(event.target.files?.[0] ?? null)
                         }}
                       />
                       <div className="rounded-[1.4rem] border border-dashed border-white/15 bg-black/20 px-4 py-4 transition hover:border-amber-300/40 hover:bg-white/5">
@@ -1077,6 +1212,15 @@ export default function App() {
         <footer className="mt-10 text-center text-xs text-slate-600">
           Made for cinephiles who have opinions and aren't afraid to show them.
         </footer>
+
+        <style>{`
+          @keyframes tierbox-border-sweep {
+            0% { stroke-dashoffset: 410; opacity: 0; }
+            10% { opacity: 1; }
+            75% { opacity: 1; }
+            100% { stroke-dashoffset: 0; opacity: 0; }
+          }
+        `}</style>
 
       </div>
     </PageShell>
