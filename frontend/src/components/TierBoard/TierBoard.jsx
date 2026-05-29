@@ -2,6 +2,7 @@ import {
   DndContext, DragOverlay, PointerSensor, TouchSensor,
   useSensor, useSensors, pointerWithin, rectIntersection,
 } from '@dnd-kit/core'
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useEffect, useRef, useState } from 'react'
 import { useTierStore } from '../../store/tierStore'
 import TierRow from './TierRow'
@@ -15,7 +16,7 @@ function customCollision(args) {
 }
 
 export default function TierBoard({ onShare, onSave }) {
-  const { tierList, tierMovies, unranked, moveMovie, addTier, isEditing, toggleEditing } = useTierStore()
+  const { tierList, tierMovies, unranked, moveMovie, reorderTiers, addTier, isEditing, toggleEditing } = useTierStore()
   const [activeMovie, setActiveMovie] = useState(null)
   const [showSaveButton, setShowSaveButton] = useState(false)
   const saveRevealTimerRef = useRef(null)
@@ -32,11 +33,16 @@ export default function TierBoard({ onShare, onSave }) {
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } })
   )
 
-  const allContainerIds = [...tierList.map(t => t.id), 'unranked']
+  const tierIds = tierList.map((tier) => tier.id)
+  const allContainerIds = [...tierIds, 'unranked']
+
+  function isTierId(id) {
+    return tierIds.includes(id)
+  }
 
   function findContainer(id) {
     if (allContainerIds.includes(id)) return id
-    for (const tierId of tierList.map(t => t.id)) {
+    for (const tierId of tierIds) {
       if (tierMovies[tierId]?.find(m => m.tmdbId === id)) return tierId
     }
     if (unranked.find(m => m.tmdbId === id)) return 'unranked'
@@ -44,6 +50,7 @@ export default function TierBoard({ onShare, onSave }) {
   }
 
   function handleDragStart({ active }) {
+    if (isTierId(active.id)) return
     if (isEditing) return
     const all = [...tierList.flatMap(t => tierMovies[t.id] || []), ...unranked]
     setActiveMovie(all.find(m => m.tmdbId === active.id) || null)
@@ -51,7 +58,16 @@ export default function TierBoard({ onShare, onSave }) {
 
   function handleDragEnd({ active, over }) {
     setActiveMovie(null)
-    if (isEditing || !over) return
+
+    if (!over) return
+
+    if (isEditing && isTierId(active.id) && isTierId(over.id)) {
+      reorderTiers(active.id, over.id)
+      return
+    }
+
+    if (isEditing || isTierId(active.id)) return
+
     const from = findContainer(active.id)
     const to = findContainer(over.id)
     if (!from || !to) return
@@ -79,11 +95,13 @@ export default function TierBoard({ onShare, onSave }) {
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
       >
-        <div className="overflow-hidden rounded-2xl border border-gray-800 bg-gray-900/40 shadow-2xl shadow-black/20">
-          {tierList.map(tier => (
-            <TierRow key={tier.id} tier={tier} />
-          ))}
-        </div>
+        <SortableContext items={tierIds} strategy={verticalListSortingStrategy}>
+          <div className="overflow-hidden rounded-2xl border border-gray-800 bg-gray-900/40 shadow-2xl shadow-black/20">
+            {tierList.map(tier => (
+              <TierRow key={tier.id} tier={tier} />
+            ))}
+          </div>
+        </SortableContext>
 
         {isEditing && (
           <button

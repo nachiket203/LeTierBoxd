@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, useSortable, horizontalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -31,18 +31,34 @@ function SortablePoster({ movie, disabled }) {
   )
 }
 
-function ColorPicker({ tierId, onClose }) {
+function ColorPicker({ tierId, currentColor, onClose }) {
   const { changeTierColor } = useTierStore()
   return (
-    <div className="absolute left-0 top-full mt-1 z-50 bg-gray-900 border border-gray-700 rounded p-2 flex flex-wrap gap-1 w-24">
+    <div className="absolute left-full top-0 z-50 ml-2 flex w-48 flex-wrap gap-2 rounded-xl border border-gray-700 bg-gray-950 p-2 shadow-2xl shadow-black/40">
       {PRESET_COLORS.map(color => (
         <button
           key={color}
+          type="button"
           onClick={() => { changeTierColor(tierId, color); onClose() }}
-          className="w-6 h-6 rounded border-2 border-transparent hover:border-white"
+          className="h-7 w-7 rounded-md border border-white/10 hover:border-white/70"
           style={{ backgroundColor: color }}
         />
       ))}
+      <div className="mt-2 flex items-center gap-2 border-t border-white/10 pt-2">
+        <input
+          type="color"
+          value={currentColor}
+          onChange={(e) => changeTierColor(tierId, e.target.value)}
+          className="h-8 w-10 cursor-pointer rounded border border-white/10 bg-transparent p-0"
+        />
+        <button
+          type="button"
+          onClick={onClose}
+          className="flex-1 rounded-lg border border-white/10 px-2 py-1 text-xs font-semibold text-gray-200 hover:bg-white/10"
+        >
+          Done
+        </button>
+      </div>
     </div>
   )
 }
@@ -57,13 +73,39 @@ export default function TierRow({ tier }) {
     isEditing,
   } = useTierStore()
   const movies = tierMovies[tier.id] || []
-  const { setNodeRef } = useDroppable({ id: tier.id })
+  const { setNodeRef, isOver } = useDroppable({ id: tier.id })
+  const {
+    attributes,
+    listeners,
+    setNodeRef: setSortableRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: tier.id, disabled: !isEditing })
   const isMobile = useMobile()
+  const paletteRef = useRef(null)
 
   const [editing, setEditing] = useState(false)
   const [labelValue, setLabelValue] = useState(tier.label)
   const [showColors, setShowColors] = useState(false)
   const [hovered, setHovered] = useState(false)
+
+  useEffect(() => {
+    setLabelValue(tier.label)
+  }, [tier.label])
+
+  useEffect(() => {
+    function handlePointerDown(event) {
+      if (!showColors) return
+      if (paletteRef.current && !paletteRef.current.contains(event.target)) {
+        setShowColors(false)
+      }
+    }
+
+    window.addEventListener('pointerdown', handlePointerDown)
+    return () => window.removeEventListener('pointerdown', handlePointerDown)
+  }, [showColors])
 
   function handleLabelBlur() {
     setEditing(false)
@@ -77,16 +119,23 @@ export default function TierRow({ tier }) {
 
   return (
     <div
+      ref={setSortableRef}
       className={`flex min-h-[72px] border-b border-gray-800 relative transition-colors touch-manipulation ${
         isMobile && selectedMovieId ? 'bg-gray-800/50 cursor-pointer' : ''
       }`}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+        opacity: isDragging ? 0.7 : 1,
+        zIndex: isDragging ? 20 : 0,
+      }}
       onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => { setHovered(false); setShowColors(false) }}
+      onMouseLeave={() => setHovered(false)}
       onClick={handleRowClick}
     >
       {/* Tier label — click to rename, right-click/long to pick color */}
       <div
-        className="relative flex min-h-[72px] flex-shrink-0 select-none items-center justify-center text-sm font-bold text-white sm:text-base"
+        className={`relative flex min-h-[72px] flex-shrink-0 select-none items-center justify-center text-sm font-bold text-white sm:text-base ${isEditing ? 'overflow-visible' : ''}`}
         style={{ width: 'clamp(92px, 20vw, 148px)', backgroundColor: tier.color }}
       >
         {isEditing && editing ? (
@@ -110,16 +159,28 @@ export default function TierRow({ tier }) {
             {tier.label}
           </span>
         ) : (
-          <span className="w-full h-full flex items-center justify-center px-1 text-center leading-tight break-words">
-            {tier.label}
-          </span>
+          <div className="flex w-full items-center justify-center gap-2 px-1 text-center leading-tight break-words">
+            <span>{tier.label}</span>
+          </div>
         )}
 
         {isEditing && showColors && (
-          <ColorPicker
-            tierId={tier.id}
-            onClose={() => setShowColors(false)}
-          />
+          <div ref={paletteRef}>
+            <ColorPicker tierId={tier.id} currentColor={tier.color} onClose={() => setShowColors(false)} />
+          </div>
+        )}
+
+        {isEditing && !editing && (
+          <button
+            type="button"
+            ref={setActivatorNodeRef}
+            {...attributes}
+            {...listeners}
+            className="absolute left-1 top-1/2 -translate-y-1/2 cursor-grab rounded-md border border-white/10 bg-black/15 px-1.5 py-0.5 text-xs text-white/80 active:cursor-grabbing"
+            title="Drag to reorder tier"
+          >
+            ⠿
+          </button>
         )}
       </div>
 
@@ -130,7 +191,7 @@ export default function TierRow({ tier }) {
       >
         <div
           ref={setNodeRef}
-          className="flex min-h-[72px] flex-1 flex-row flex-nowrap gap-2 overflow-x-auto overflow-y-hidden p-2 sm:flex-wrap sm:overflow-x-visible"
+          className={`flex min-h-[72px] flex-1 flex-row flex-nowrap gap-2 overflow-x-auto overflow-y-hidden p-2 sm:flex-wrap sm:overflow-x-visible ${isOver ? 'bg-white/5' : ''}`}
         >
           {movies.map(movie => (
             <SortablePoster key={movie.tmdbId} movie={movie} disabled={isEditing} />

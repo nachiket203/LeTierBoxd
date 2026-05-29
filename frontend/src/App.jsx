@@ -77,6 +77,8 @@ const EXPORT_FILE_STORE_NAME = 'export-file'
 const EXPORT_FILE_STORAGE_KEY = 'primary'
 const EXPORT_BUTTON_HIGHLIGHT_KEY = 'letierboxd.export-button-highlighted.v1'
 const PENDING_GENERATION_KEY = 'letierboxd.pending-generation.v1'
+const STALL_TIMEOUT_MS = 30000 // consider failing if no progress for 30s
+// Health poller removed — backend is kept alive externally (cron).
 
 function readSavedBoardState() {
   if (typeof window === 'undefined') return null
@@ -469,6 +471,14 @@ export default function App() {
   const [screen, setScreen] = useState(() => {
     if (typeof window !== 'undefined') {
       const pathScreen = getScreenFromPathname(window.location.pathname)
+      // If user navigated manually to /tierbox, only honor it when there's
+      // a saved pending generation or saved board data to restore. Otherwise
+      // fall back to 'home' so we don't show a misleading loading state.
+      if (pathScreen === 'tierbox') {
+        const hasSavedBoard = Boolean(savedPendingGeneration) || (savedSnapshot && hasBoardData(savedSnapshot.board))
+        if (hasSavedBoard) return 'tierbox'
+        return 'home'
+      }
       if (pathScreen !== 'home') return pathScreen
     }
     return hasBoardData(savedSnapshot?.board)
@@ -484,6 +494,11 @@ export default function App() {
   const [pendingGeneration, setPendingGeneration] = useState(() => savedPendingGeneration)
   const [showExportButtonHighlight, setShowExportButtonHighlight] = useState(false)
   const exportRootRef = useRef(null)
+  const lastProgressRef = useRef(null)
+  const stallTimerRef = useRef(null)
+  const [stalled, setStalled] = useState(false)
+  // Only allow auto-resume when there is a saved pending generation to restore.
+  const resumeAllowedRef = useRef(Boolean(savedPendingGeneration))
   const [selectedTemplate, setSelectedTemplate] = useState(() => savedSnapshot?.selectedTemplate || null)
   const [showCustomEditor, setShowCustomEditor] = useState(false)
   const [customTierDraft, setCustomTierDraft] = useState(CUSTOM_TEMPLATE?.tiers || [])
@@ -506,6 +521,38 @@ export default function App() {
     isEditing,
     selectedMovieId,
   } = useTierStore()
+  // health poller intentionally removed — cron keeps backend alive; keep client silent.
+
+  useEffect(() => {
+    // Stall watchdog: abort and surface an error if streaming stops making progress
+    if (!isLoading) {
+      if (stallTimerRef.current) {
+        clearInterval(stallTimerRef.current)
+        stallTimerRef.current = null
+      }
+      return
+    }
+
+    stallTimerRef.current = setInterval(() => {
+      const last = lastProgressRef.current
+      if (!last) return
+      if (Date.now() - last > STALL_TIMEOUT_MS) {
+        // considered stalled — present a friendly message to the user
+        stopActiveLoad()
+        setLoading(false)
+        setError('Still loading — this is taking longer than usual. You can retry or go back.')
+        setPendingGeneration(null)
+        clearSavedPendingGeneration()
+        activeLoadStartedRef.current = false
+        setStalled(true)
+        if (stallTimerRef.current) { clearInterval(stallTimerRef.current); stallTimerRef.current = null }
+      }
+    }, 3000)
+
+    return () => {
+      if (stallTimerRef.current) { clearInterval(stallTimerRef.current); stallTimerRef.current = null }
+    }
+  }, [isLoading])
 
   const hasMovies = unranked.length > 0 || Object.values(tierMovies).some((tier) => tier.length > 0)
 
@@ -568,6 +615,8 @@ export default function App() {
 
   useEffect(() => {
     if (!pendingGeneration) return
+    // Only auto-resume if this session was actually saved previously.
+    if (!resumeAllowedRef.current) return
     if (screen === 'home') return
     if (activeLoadStartedRef.current || isLoading) return
     if (pendingGeneration.sourceMode === 'export' && !exportFile) return
@@ -663,12 +712,16 @@ export default function App() {
             ? Number.parseInt(releasedInYearValue, 10)
             : null,
           signal: controller.signal,
-          onMovie: (movie) => appendMovies([movie]),
+          onMeta: (meta) => {
+            lastProgressRef.current = Date.now()
+          },
+          onMovie: (movie) => { lastProgressRef.current = Date.now(); appendMovies([movie]) },
           onDone: () => {
             setLoading(false)
             setPendingGeneration(null)
             clearSavedPendingGeneration()
             activeLoadStartedRef.current = false
+            lastProgressRef.current = null
           },
         })
 
@@ -677,6 +730,7 @@ export default function App() {
           setPendingGeneration(null)
           clearSavedPendingGeneration()
           activeLoadStartedRef.current = false
+          lastProgressRef.current = null
         }
       } catch (loadError) {
         if (controller.signal.aborted) return
@@ -684,7 +738,9 @@ export default function App() {
         setPendingGeneration(null)
         clearSavedPendingGeneration()
         activeLoadStartedRef.current = false
-        setError(loadError instanceof Error ? loadError.message : 'Could not load films. Check the file and try again.')
+        lastProgressRef.current = null
+        // Present a simple, non-technical message to users
+        setError('Could not load films. Please try again.')
       }
     })()
   }
@@ -1061,6 +1117,43 @@ export default function App() {
                 <p className="mt-2 text-sm leading-6 text-slate-400">
                   Your posters are coming in one by one. The Tierbox will fill up as each film resolves.
                 </p>
+                <div className="mt-4 flex items-center justify-center gap-3">
+                  <button
+                    onClick={() => {
+                      stopActiveLoad()
+                      clearSavedPendingGeneration()
+                      setPendingGeneration(null)
+                      setLoading(false)
+                      setStalled(false)
+                      resetToHome()
+                    }}
+                    className="rounded-xl border border-white/15 bg-transparent px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white"
+                  >
+                    Retry
+                  </button>
+                </div>
+
+                {stalled && (
+                  <div className="mt-4 flex items-center justify-center gap-3">
+                    <p className="text-sm text-red-400">Still loading — this may take a moment. You can retry or go back.</p>
+                    <button
+                      onClick={() => {
+                        setStalled(false)
+                        setError(null)
+                        void startGeneration()
+                      }}
+                      className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-slate-100 hover:bg-white/10"
+                    >
+                      Retry
+                    </button>
+                    <button
+                      onClick={() => { resetToHome() }}
+                      className="rounded-xl border border-white/15 bg-transparent px-4 py-2 text-sm font-semibold text-slate-400 hover:text-white"
+                    >
+                      Back
+                    </button>
+                  </div>
+                )}
                 <div className="mt-6">
                   <LoadingPosterGrid />
                 </div>

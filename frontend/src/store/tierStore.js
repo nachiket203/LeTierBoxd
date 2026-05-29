@@ -92,6 +92,20 @@ export const useTierStore = create((set) => ({
       }
     }),
 
+  reorderTiers: (activeTierId, overTierId) =>
+    set((state) => {
+      const oldIndex = state.tierList.findIndex((tier) => tier.id === activeTierId)
+      const newIndex = state.tierList.findIndex((tier) => tier.id === overTierId)
+
+      if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) {
+        return state
+      }
+
+      return {
+        tierList: arrayMove(state.tierList, oldIndex, newIndex),
+      }
+    }),
+
   renameTier: (tierId, label) =>
     set((state) => ({
       tierList: state.tierList.map(t => t.id === tierId ? { ...t, label } : t),
