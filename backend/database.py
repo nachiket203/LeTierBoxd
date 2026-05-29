@@ -13,6 +13,9 @@ engine_kwargs = {
 }
 
 if "sqlite" not in DATABASE_URL:
+    engine_kwargs["pool_size"] = int(os.getenv("DATABASE_POOL_SIZE", "10"))
+    engine_kwargs["max_overflow"] = int(os.getenv("DATABASE_MAX_OVERFLOW", "20"))
+    engine_kwargs["pool_timeout"] = int(os.getenv("DATABASE_POOL_TIMEOUT", "30"))
     engine_kwargs["pool_recycle"] = 1800
 
 engine = create_engine(

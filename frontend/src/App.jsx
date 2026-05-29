@@ -76,6 +76,7 @@ const EXPORT_FILE_DB_NAME = 'letierboxd.export-file.v1'
 const EXPORT_FILE_STORE_NAME = 'export-file'
 const EXPORT_FILE_STORAGE_KEY = 'primary'
 const EXPORT_BUTTON_HIGHLIGHT_KEY = 'letierboxd.export-button-highlighted.v1'
+const PENDING_GENERATION_KEY = 'letierboxd.pending-generation.v1'
 
 function readSavedBoardState() {
   if (typeof window === 'undefined') return null
@@ -86,6 +87,41 @@ function readSavedBoardState() {
     return parsed && typeof parsed === 'object' ? parsed : null
   } catch {
     return null
+    }
+  }
+
+function readSavedPendingGeneration() {
+  if (typeof window === 'undefined') return null
+
+  try {
+    const raw = window.localStorage.getItem(PENDING_GENERATION_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function writeSavedPendingGeneration(snapshot) {
+  if (typeof window === 'undefined') return
+
+  try {
+    window.localStorage.setItem(PENDING_GENERATION_KEY, JSON.stringify(snapshot))
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function clearSavedPendingGeneration() {
+  if (typeof window === 'undefined') return
+
+  try {
+    window.localStorage.removeItem(PENDING_GENERATION_KEY)
+  } catch {
+    // Ignore storage errors.
+  }
+}
 
 function openExportFileDb() {
   return new Promise((resolve, reject) => {
@@ -161,8 +197,6 @@ async function saveExportFile(file) {
     }
   } catch {
     // Ignore browser storage failures.
-  }
-}
   }
 }
 
@@ -431,6 +465,7 @@ function TemplateEditor({ draft, onChange, onApply, onCancel }) {
 
 export default function App() {
   const savedSnapshot = readSavedBoardState()
+  const savedPendingGeneration = readSavedPendingGeneration()
   const [screen, setScreen] = useState(() => {
     if (typeof window !== 'undefined') {
       const pathScreen = getScreenFromPathname(window.location.pathname)
@@ -446,6 +481,7 @@ export default function App() {
   const [exportFile, setExportFile] = useState(null)
   const [listUrl, setListUrl] = useState(() => savedSnapshot?.listUrl || '')
   const [sourceMode, setSourceMode] = useState(() => savedSnapshot?.sourceMode || 'export')
+  const [pendingGeneration, setPendingGeneration] = useState(() => savedPendingGeneration)
   const [showExportButtonHighlight, setShowExportButtonHighlight] = useState(false)
   const exportRootRef = useRef(null)
   const [selectedTemplate, setSelectedTemplate] = useState(() => savedSnapshot?.selectedTemplate || null)
@@ -454,6 +490,7 @@ export default function App() {
   const initialBoardRef = useRef(savedSnapshot?.board)
   const initialScreenRef = useRef(screen)
   const loadAbortRef = useRef(null)
+  const activeLoadStartedRef = useRef(false)
   const suppressHistoryPushRef = useRef(false)
   const {
     tierList,
@@ -530,6 +567,27 @@ export default function App() {
   }, [exportFile, sourceMode])
 
   useEffect(() => {
+    if (!pendingGeneration) return
+    if (screen === 'home') return
+    if (activeLoadStartedRef.current || isLoading) return
+    if (pendingGeneration.sourceMode === 'export' && !exportFile) return
+
+    activeLoadStartedRef.current = true
+
+    void (async () => {
+      await startGeneration({
+        sourceModeValue: pendingGeneration.sourceMode,
+        fileValue: exportFile,
+        listValue: pendingGeneration.listUrl || '',
+        loggedInYearValue: pendingGeneration.loggedInYear,
+        releasedInYearValue: pendingGeneration.releasedInYear,
+        yearValue: pendingGeneration.year,
+        fromRestore: true,
+      })
+    })()
+  }, [pendingGeneration, exportFile, isLoading, screen])
+
+  useEffect(() => {
     if (suppressHistoryPushRef.current) {
       suppressHistoryPushRef.current = false
       return
@@ -561,6 +619,76 @@ export default function App() {
     }
   }
 
+  async function startGeneration({
+    sourceModeValue = sourceMode,
+    fileValue = exportFile,
+    listValue = listUrl,
+    loggedInYearValue = loggedInYear,
+    releasedInYearValue = releasedInYear,
+    yearValue = year,
+    fromRestore = false,
+  } = {}) {
+    stopActiveLoad()
+    resetBoard()
+    setLoading(true)
+    setError(null)
+    setSelectedTemplate(null)
+    setShowCustomEditor(false)
+    setCustomTierDraft(CUSTOM_TEMPLATE?.tiers || [])
+    activeLoadStartedRef.current = true
+
+    const pendingSnapshot = {
+      sourceMode: sourceModeValue,
+      loggedInYear: loggedInYearValue,
+      releasedInYear: releasedInYearValue,
+      listUrl: listValue,
+      year: yearValue,
+    }
+
+    setPendingGeneration(pendingSnapshot)
+    writeSavedPendingGeneration(pendingSnapshot)
+
+    const controller = new AbortController()
+    loadAbortRef.current = controller
+
+    setScreen('template')
+
+    void (async () => {
+      try {
+        await streamTierList({
+          year: sourceModeValue === 'export' ? Number.parseInt(loggedInYearValue, 10) : yearValue,
+          file: sourceModeValue === 'export' ? fileValue : null,
+          listUrl: sourceModeValue === 'list' ? listValue : '',
+          releasedInYear: sourceModeValue === 'export' && Number.isInteger(Number.parseInt(releasedInYearValue, 10))
+            ? Number.parseInt(releasedInYearValue, 10)
+            : null,
+          signal: controller.signal,
+          onMovie: (movie) => appendMovies([movie]),
+          onDone: () => {
+            setLoading(false)
+            setPendingGeneration(null)
+            clearSavedPendingGeneration()
+            activeLoadStartedRef.current = false
+          },
+        })
+
+        if (!controller.signal.aborted) {
+          setLoading(false)
+          setPendingGeneration(null)
+          clearSavedPendingGeneration()
+          activeLoadStartedRef.current = false
+        }
+      } catch (loadError) {
+        if (controller.signal.aborted) return
+        setLoading(false)
+        setPendingGeneration(null)
+        clearSavedPendingGeneration()
+        activeLoadStartedRef.current = false
+        setError(loadError instanceof Error ? loadError.message : 'Could not load films. Check the file and try again.')
+      }
+    })()
+  }
+
   function handleSubmit(event) {
     event.preventDefault()
 
@@ -575,47 +703,13 @@ export default function App() {
     }
 
     const parsedLoggedInYear = Number.parseInt(loggedInYear, 10)
-    const parsedReleasedInYear = Number.parseInt(releasedInYear, 10)
 
     if (sourceMode === 'export' && !Number.isInteger(parsedLoggedInYear)) {
       setError('Enter the year your movies were logged in.')
       return
     }
 
-    stopActiveLoad()
-    resetBoard()
-    setLoading(true)
-    setError(null)
-    setSelectedTemplate(null)
-    setShowCustomEditor(false)
-    setCustomTierDraft(CUSTOM_TEMPLATE?.tiers || [])
-
-    const controller = new AbortController()
-    loadAbortRef.current = controller
-
-    setScreen('template')
-
-    void (async () => {
-      try {
-        await streamTierList({
-          year: sourceMode === 'export' ? parsedLoggedInYear : year,
-          file: sourceMode === 'export' ? exportFile : null,
-          listUrl: sourceMode === 'list' ? listUrl : '',
-          releasedInYear: sourceMode === 'export' && Number.isInteger(parsedReleasedInYear) ? parsedReleasedInYear : null,
-          signal: controller.signal,
-          onMovie: (movie) => appendMovies([movie]),
-          onDone: () => setLoading(false),
-        })
-
-        if (!controller.signal.aborted) {
-          setLoading(false)
-        }
-      } catch (loadError) {
-        if (controller.signal.aborted) return
-        setLoading(false)
-        setError(loadError instanceof Error ? loadError.message : 'Could not load films. Check the file and try again.')
-      }
-    })()
+    void startGeneration()
   }
 
   function handleTemplateSelect(template) {
@@ -664,7 +758,14 @@ export default function App() {
     setListUrl('')
     setSourceMode('export')
     clearSavedBoardState()
+    clearSavedPendingGeneration()
+    setPendingGeneration(null)
+    activeLoadStartedRef.current = false
     resetBoard()
+
+    if (typeof window !== 'undefined') {
+      window.history.replaceState({ screen: 'home' }, '', `${window.location.origin}/`)
+    }
   }
 
   function extractUsernameFromRaw(raw) {

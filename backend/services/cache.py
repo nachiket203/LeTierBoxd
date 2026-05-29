@@ -1,3 +1,4 @@
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from models import Movie, ScrapeCache, UserWatchedMovie
 from datetime import datetime, timezone, timedelta
@@ -107,7 +108,14 @@ def save_scrape(db: Session, username: str, year: int, films: list, movie_count:
         )
         db.add(scrape)
 
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        scrape = _find_scrape(db, username, year)
+        if scrape is None:
+            raise
+
     return scrape
 
 
