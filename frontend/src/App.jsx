@@ -17,10 +17,16 @@ const TEMPLATE_CHOICES = [
     tiers: ['Absolute Cinema', 'Must Watch', 'Mid', 'Who Wants This', 'Abysmal Dogshit'],
   },
   {
+    id: 'letterboxd-user',
+    label: 'Letterboxd User',
+    description: 'Pure diary energy — from instant five-star to logging it in quiet shame.',
+    tiers: ['Four Favourites', '🌟🌟🌟🌟', 'Good Enough', 'Logged and Forgotten', 'Ashamed to Log'],
+  },
+  {
     id: 'kinophile',
     label: 'Kinophile',
     description: 'For the terminally online film brain. You know exactly who you are.',
-    tiers: ['Kino', 'Cinema', 'Watchable', 'Forgettable', 'Delete This'],
+    tiers: ['Kino ', 'Cinema', 'Film', 'Movie', 'Slop'],
   },
   {
     id: 'theatre-experience',
@@ -28,15 +34,10 @@ const TEMPLATE_CHOICES = [
     description: 'Ranked by gut reaction. The big screen never lies.',
     tiers: ['Standing Ovation', 'Crowd Went Wild', 'Good Popcorn Flick', 'Wait for Streaming', 'Walked Out'],
   },
-  {
-    id: 'letterboxd-user',
-    label: 'Letterboxd User',
-    description: 'Pure diary energy — from instant five-star to logging it in quiet shame.',
-    tiers: ['Four Favourites', '🌟🌟🌟🌟', 'Good Enough', 'Logged and Forgotten', 'Ashamed to Log'],
-  },
+  
   {
     id: 'underrated-overrated',
-    label: 'Underrated ↔ Overrated',
+    label: 'Underrated , Overrated',
     description: 'Three verdicts. Every film earns its place on the spectrum.',
     tiers: ['Underrated', 'Properly Rated', 'Overrated'],
   },
@@ -345,12 +346,12 @@ function TemplateCard({ template, selected, onSelect }) {
         </div>
 
         <div className="space-y-2 pt-6">
-          {template.tiers.map((tier, index) => (
+          {template.tiers.map((tier) => (
             <div
               key={tier}
               className="truncate rounded-2xl border border-white/10 bg-white/10 px-3 py-2 text-sm font-medium text-white/95 backdrop-blur transition-colors group-hover:bg-white/15"
             >
-              {index + 1}. {tier}
+              {tier}
             </div>
           ))}
         </div>
@@ -390,9 +391,9 @@ function CustomTemplateCard({ template, onSelect }) {
         </div>
 
         <div className="grid gap-2 pt-6 sm:grid-cols-2">
-          {template.tiers.map((tier, index) => (
+          {template.tiers.map((tier) => (
             <div key={tier} className="rounded-2xl border border-white/10 bg-black/20 px-3 py-2 text-sm text-slate-100">
-              {index + 1}. {tier}
+              {tier}
             </div>
           ))}
         </div>
