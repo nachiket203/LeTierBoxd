@@ -932,7 +932,17 @@ export default function App() {
                 </div>
 
                 {sourceMode === 'export' ? (
-                  <label className="block cursor-pointer">
+                  <>
+                    <a
+                      href="https://letterboxd.com/data/export/"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block min-h-14 w-full rounded-2xl border border-white/12 bg-white/5 px-5 py-4 text-center text-lg font-semibold text-white transition hover:border-amber-300/40 hover:bg-white/10"
+                    >
+                      Download Letterboxd export
+                    </a>
+
+                    <label className="block cursor-pointer">
                     <input
                       type="file"
                       accept=".zip,.csv,.xlsx,.xlsm"
@@ -956,7 +966,8 @@ export default function App() {
                         </div>
                       </div>
                     </div>
-                  </label>
+                    </label>
+                  </>
                 ) : (
                   <div className="space-y-2">
                     <label className="text-xs font-semibold uppercase tracking-[0.28em] text-slate-400">
