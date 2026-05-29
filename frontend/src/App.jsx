@@ -954,7 +954,6 @@ export default function App() {
                   </button>
                 </div>
 
-                {/* Export mode inputs */}
                 {sourceMode === 'export' ? (
                   <>
                     <a
