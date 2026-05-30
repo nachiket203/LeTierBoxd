@@ -676,6 +676,19 @@ export default function App() {
   }, [screen, isLoading, hasMovies, isFutureSelection])
 
   useEffect(() => {
+    const shouldShowNeoReward = screen === 'tierbox' && hasMovies && pillsPageHit && !isLoading
+    if (!shouldShowNeoReward) return
+
+    setShowNeoReward(true)
+    setPillsPageHit(false)
+    try {
+      window.localStorage.removeItem(PILLS_PAGE_HIT_KEY)
+    } catch {
+      // ignore localStorage write failures
+    }
+  }, [screen, hasMovies, isLoading, pillsPageHit])
+
+  useEffect(() => {
     if (!hasBoardData(initialBoardRef.current)) return
     useTierStore.setState(initialBoardRef.current)
   }, [])
@@ -915,15 +928,6 @@ export default function App() {
     setSelectedTemplate(template)
     setShowCustomEditor(false)
     applyTemplate(template.tiers)
-    if (hasMovies && pillsPageHit) {
-      setShowNeoReward(true)
-      setPillsPageHit(false)
-      try {
-        window.localStorage.removeItem(PILLS_PAGE_HIT_KEY)
-      } catch {
-        // ignore localStorage write failures
-      }
-    }
     setScreen('tierbox')
   }
 
@@ -944,15 +948,6 @@ export default function App() {
     setSelectedTemplate(template)
     setShowCustomEditor(false)
     applyTemplate(tiers)
-    if (hasMovies && pillsPageHit) {
-      setShowNeoReward(true)
-      setPillsPageHit(false)
-      try {
-        window.localStorage.removeItem(PILLS_PAGE_HIT_KEY)
-      } catch {
-        // ignore localStorage write failures
-      }
-    }
     setScreen('tierbox')
   }
 
