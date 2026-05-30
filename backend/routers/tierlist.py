@@ -1,4 +1,5 @@
 import logging
+import httpx
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,7 @@ from services.cache import (
     get_cached_movies,
     get_or_create_movie,
     save_scrape,
+    find_user_movie_entry,
     save_watched_movie,
 )
 from services.maintenance import normalize_source_name
@@ -28,12 +30,12 @@ logger = logging.getLogger("letierboxd")
 DEBUG_BYPASS_CACHE = os.getenv("DEBUG_BYPASS_CACHE", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _get_valid_cached_movies(db: Session, source_name: str, year: int, films: List[Dict[str, Any]]):
-    cached = get_fresh_scrape(db, source_name, year)
+def _get_valid_cached_movies(db: Session, source_name: str, year: int, films: List[Dict[str, Any]], watched_month: Optional[int] = None):
+    cached = get_fresh_scrape(db, source_name, year, watched_month=watched_month)
     if not cached:
         return None, None
 
-    movies = get_cached_movies(db, cached)
+    movies = get_cached_movies(db, cached, watched_month=watched_month)
     if not movies:
         return None, None
 
@@ -50,12 +52,13 @@ def _get_valid_cached_movies(db: Session, source_name: str, year: int, films: Li
     return cached, movies
 
 
-def _get_cached_progress_state(db: Session, source_name: str, year: int, films: List[Dict[str, Any]]):
-    cached = get_fresh_scrape(db, source_name, year)
+def _get_cached_progress_state(db: Session, source_name: str, year: int, films: List[Dict[str, Any]], watched_month: Optional[int] = None):
+    # For progress recovery we intentionally allow incomplete scrape rows so
+    # interrupted runs can resume from already-saved movies.
+    cached = get_fresh_scrape(db, source_name, year, watched_month=watched_month, require_complete=False)
     if not cached:
         return None, [], 0, False
-
-    movies = get_cached_movies(db, cached)
+    movies = get_cached_movies(db, cached, watched_month=watched_month)
     saved_count = cached.movie_count if cached.movie_count is not None else len(movies)
     saved_count = min(saved_count, len(movies))
 
@@ -67,24 +70,48 @@ def _get_cached_progress_state(db: Session, source_name: str, year: int, films: 
 
     return cached, [], 0, False
 
-async def build_tierlist(db: Session, source_name: str, year: int, films: List[Dict[str, Any]]):
+async def build_tierlist(db: Session, source_name: str, year: int, films: List[Dict[str, Any]], watched_month: Optional[int] = None):
     logger.info("Building tier list for %s (%s films)", source_name, len(films))
-    cached, movies = _get_valid_cached_movies(db, source_name, year, films)
+    cached, movies = _get_valid_cached_movies(db, source_name, year, films, watched_month=watched_month)
     if cached:
         logger.info("Returning cached scrape for %s %s", source_name, year)
         return {"username": source_name, "year": year, "movies": movies, "cached": True}
 
     logger.info("Cache miss for %s %s; resolving TMDb entries", source_name, year)
-    scrape = save_scrape(db, source_name, year, films)
+    scrape = save_scrape(db, source_name, year, films, watched_month=watched_month)
     movies = []
 
     for film in films:
         logger.info("TMDb lookup: %s (%s)", film.get("title"), film.get("film_year"))
-        tmdb = await search_movie(film["title"], film["film_year"])
+        try:
+            tmdb = await search_movie(film["title"], film.get("film_year"))
+        except httpx.HTTPError as exc:
+            logger.warning("TMDb lookup failed (network) for %s: %s", film.get("title"), str(exc))
+            tmdb = None
+        except Exception as exc:
+            logger.exception("TMDb lookup unexpected error for %s", film.get("title"))
+            tmdb = None
+
         if not tmdb:
+            # Skip unresolved films when TMDb can't be reached or no result
             continue
 
         movie = get_or_create_movie(db, tmdb)
+        # If this is a full-year scrape and the movie already exists in any month-scoped scrape,
+        # avoid creating a duplicate row; reuse existing watched_date/rating where present.
+        if watched_month is None:
+            existing_entry = find_user_movie_entry(db, source_name, year, movie.id)
+            if existing_entry:
+                movies.append({
+                    "tmdbId": movie.tmdb_id,
+                    "title": movie.title,
+                    "posterPath": movie.poster_path,
+                    "year": movie.release_year,
+                    "watched_date": existing_entry.watched_date,
+                    "user_rating": float(existing_entry.user_rating) if existing_entry.user_rating else None,
+                })
+                continue
+
         save_watched_movie(db, scrape, movie, film)
         movies.append({
             "tmdbId": movie.tmdb_id,
@@ -95,14 +122,15 @@ async def build_tierlist(db: Session, source_name: str, year: int, films: List[D
             "user_rating": film["user_rating"],
         })
 
+    scrape.is_complete = 1
     db.commit()
     return {"username": source_name, "year": year, "movies": movies, "cached": False}
 
 
-async def stream_tierlist(db: Session, source_name: str, year: int, films: List[Dict[str, Any]]):
+async def stream_tierlist(db: Session, source_name: str, year: int, films: List[Dict[str, Any]], watched_month: Optional[int] = None):
     async def event_stream():
         try:
-            cached, cached_movies, resume_from, complete = _get_cached_progress_state(db, source_name, year, films)
+            cached, cached_movies, resume_from, complete = _get_cached_progress_state(db, source_name, year, films, watched_month=watched_month)
             logger.info(
                 "tierlist stream start source_name=%s year=%s films=%s bypass_cache=%s cached_found=%s",
                 source_name,
@@ -131,7 +159,7 @@ async def stream_tierlist(db: Session, source_name: str, year: int, films: List[
                 movies = list(cached_movies)
             else:
                 logger.info("Cache miss for %s %s; resolving TMDb entries", source_name, year)
-                scrape = save_scrape(db, source_name, year, films, movie_count=0)
+                scrape = save_scrape(db, source_name, year, films, movie_count=0, watched_month=watched_month)
                 movies = []
                 resume_from = 0
 
@@ -147,6 +175,24 @@ async def stream_tierlist(db: Session, source_name: str, year: int, films: List[
                     continue
 
                 movie = get_or_create_movie(db, tmdb)
+                # When saving full-year scrape, avoid duplicate rows by checking any existing monthly scrapes
+                if watched_month is None:
+                    existing_entry = find_user_movie_entry(db, source_name, year, movie.id)
+                    if existing_entry:
+                        movie_payload = {
+                            "tmdbId": movie.tmdb_id,
+                            "title": movie.title,
+                            "posterPath": movie.poster_path,
+                            "year": movie.release_year,
+                            "watched_date": existing_entry.watched_date,
+                            "user_rating": float(existing_entry.user_rating) if existing_entry.user_rating else None,
+                        }
+                        movies.append(movie_payload)
+                        scrape.movie_count = len(movies)
+                        db.commit()
+                        yield json.dumps({"type": "movie", "movie": movie_payload, "index": len(movies), "total": len(films)}) + "\n"
+                        continue
+
                 save_watched_movie(db, scrape, movie, film)
                 movie_payload = {
                     "tmdbId": movie.tmdb_id,
@@ -162,6 +208,7 @@ async def stream_tierlist(db: Session, source_name: str, year: int, films: List[
                 yield json.dumps({"type": "movie", "movie": movie_payload, "index": len(movies), "total": len(films)}) + "\n"
 
             scrape.movie_count = len(movies)
+            scrape.is_complete = 1
             db.commit()
             logger.info(
                 "tierlist stream done source_name=%s year=%s resolved_movies=%s",
@@ -176,22 +223,11 @@ async def stream_tierlist(db: Session, source_name: str, year: int, films: List[
             yield json.dumps({"type": "error", "detail": "Failed to generate tier list."}) + "\n"
 
     return StreamingResponse(event_stream(), media_type="application/x-ndjson")
-
-
-def get_cached_tierlist_response(db: Session, source_name: str, year: int, allow_stale: bool = False):
-    cached = get_fresh_scrape(db, source_name, year, allow_stale=allow_stale)
-    if not cached:
-        return None
-
-    movies = get_cached_movies(db, cached)
-    return {"username": source_name, "year": year, "movies": movies, "cached": True}
-
-
 @router.post("/tierlist")
 async def post_tierlist(
     request: Request,
     year: int = Form(...),
-    released_in_year: Optional[int] = Form(None),
+    watched_month: Optional[int] = Form(None),
     file: Optional[UploadFile] = File(None),
     list_url: Optional[str] = Form(None),
     db: Session = Depends(get_db),
@@ -215,24 +251,48 @@ async def post_tierlist(
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
 
             if not films:
-                raise HTTPException(status_code=404, detail="No films found in the Letterboxd list.")
+                logger.info(
+                    "tierlist list_url produced no films list_url=%s year=%s watched_month=%s",
+                    list_url,
+                    year,
+                    watched_month,
+                )
+
+                async def empty_stream():
+                    yield json.dumps({"type": "meta", "username": normalize_letterboxd_list_source_name(list_url), "year": year, "cached": False, "total": 0}) + "\n"
+                    yield json.dumps({"type": "done", "cached": False, "movies": 0}) + "\n"
+
+                return StreamingResponse(empty_stream(), media_type="application/x-ndjson")
 
             source_name = normalize_letterboxd_list_source_name(list_url)
             logger.info("tierlist parsed %s unique films from list_url=%s", len(films), list_url)
         else:
             file_bytes = await file.read()
+            # validate optional watched_month
+            if watched_month is not None and not (1 <= watched_month <= 12):
+                raise HTTPException(status_code=400, detail="watched_month must be between 1 and 12")
             try:
-                films = parse_uploaded_letterboxd_export(file_bytes, file.filename, year, released_in_year)
+                films = parse_uploaded_letterboxd_export(file_bytes, file.filename, year, watched_month)
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
             if not films:
-                raise HTTPException(status_code=404, detail="No films found in uploaded file.")
+                logger.info(
+                    "tierlist upload produced no films filename=%s year=%s watched_month=%s",
+                    file.filename,
+                    year,
+                    watched_month,
+                )
+                async def empty_stream():
+                    yield json.dumps({"type": "meta", "username": normalize_source_name(file.filename), "year": year, "cached": False, "total": 0}) + "\n"
+                    yield json.dumps({"type": "done", "cached": False, "movies": 0}) + "\n"
+
+                return StreamingResponse(empty_stream(), media_type="application/x-ndjson")
 
             source_name = normalize_source_name(file.filename)
             logger.info("tierlist parsed %s unique films from upload filename=%s", len(films), file.filename)
 
-        logger.info("tierlist normalized source_name=%s year=%s", source_name, year)
-        return await stream_tierlist(db, source_name, year, films)
+        logger.info("tierlist normalized source_name=%s year=%s watched_month=%s", source_name, year, watched_month)
+        return await stream_tierlist(db, source_name, year, films, watched_month=watched_month)
 
     except HTTPException:
         db.rollback()

@@ -54,12 +54,12 @@ async function parseNdjsonStream(response, handlers) {
   }
 }
 
-export async function streamTierList({ year, releasedInYear = null, file = null, listUrl = '', signal, onMeta, onMovie, onDone }) {
+export async function streamTierList({ year, watchedMonth = null, file = null, listUrl = '', signal, onMeta, onMovie, onDone }) {
   const formData = new FormData()
   formData.append('year', year)
 
-  if (releasedInYear !== null && releasedInYear !== undefined && releasedInYear !== '') {
-    formData.append('released_in_year', releasedInYear)
+  if (watchedMonth !== null && watchedMonth !== undefined && watchedMonth !== '') {
+    formData.append('watched_month', watchedMonth)
   }
 
   if (listUrl && listUrl.trim()) {

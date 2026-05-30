@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { streamTierList } from './lib/api'
 import { useTierStore } from './store/tierStore'
 import TierBoard from './components/TierBoard/TierBoard'
+import { TIME_TRAVEL_PICKS } from './lib/timeTravelPick'
 
 const TEMPLATE_CHOICES = [
   {
@@ -71,6 +72,20 @@ const TEMPLATE_BACKGROUNDS = {
   'underrated-overrated': '/underrated-overrated.jpg',
   custom: '/custom.jpg',
 }
+const MONTH_LABELS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+]
 
 const BOARD_STORAGE_KEY = 'letierboxd.board.v1'
 const EXPORT_FILE_DB_NAME = 'letierboxd.export-file.v1'
@@ -78,6 +93,8 @@ const EXPORT_FILE_STORE_NAME = 'export-file'
 const EXPORT_FILE_STORAGE_KEY = 'primary'
 const EXPORT_BUTTON_HIGHLIGHT_KEY = 'letierboxd.export-button-highlighted.v1'
 const PENDING_GENERATION_KEY = 'letierboxd.pending-generation.v1'
+const FUTURE_PICK_INDEX_KEY = 'letierboxd.future-time-pick-index.v1'
+const PILLS_PAGE_HIT_KEY = 'letierboxd.pills-page-hit.v1'
 const STALL_TIMEOUT_MS = 30000 // consider failing if no progress for 30s
 // Health poller removed — backend is kept alive externally (cron).
 
@@ -487,14 +504,15 @@ export default function App() {
       : (savedSnapshot?.screen === 'board' ? 'tierbox' : (savedSnapshot?.screen || 'home'))
   })
   const [loggedInYear, setLoggedInYear] = useState(() => savedSnapshot?.loggedInYear || String(new Date().getFullYear()))
-  const [releasedInYear, setReleasedInYear] = useState(() => savedSnapshot?.releasedInYear || '')
-  const [year] = useState(String(new Date().getFullYear()))
+  const [watchedMonth, setWatchedMonth] = useState(() => savedSnapshot?.watchedMonth || '')
   const [exportFile, setExportFile] = useState(null)
   const [listUrl, setListUrl] = useState(() => savedSnapshot?.listUrl || '')
   const [sourceMode, setSourceMode] = useState(() => savedSnapshot?.sourceMode || 'export')
   const [pendingGeneration, setPendingGeneration] = useState(() => savedPendingGeneration)
   const [showExportButtonHighlight, setShowExportButtonHighlight] = useState(false)
+  const [isMonthMenuOpen, setIsMonthMenuOpen] = useState(false)
   const exportRootRef = useRef(null)
+  const monthDropdownRef = useRef(null)
   const lastProgressRef = useRef(null)
   const stallTimerRef = useRef(null)
   const [stalled, setStalled] = useState(false)
@@ -507,7 +525,18 @@ export default function App() {
   const initialScreenRef = useRef(screen)
   const loadAbortRef = useRef(null)
   const activeLoadStartedRef = useRef(false)
+  const lastFutureStateKeyRef = useRef('')
   const suppressHistoryPushRef = useRef(false)
+  const [futurePickIndex, setFuturePickIndex] = useState(0)
+  const [pillsPageHit, setPillsPageHit] = useState(() => {
+    if (typeof window === 'undefined') return false
+    try {
+      return window.localStorage.getItem(PILLS_PAGE_HIT_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const [showNeoReward, setShowNeoReward] = useState(false)
   const {
     tierList,
     tierMovies,
@@ -556,6 +585,95 @@ export default function App() {
   }, [isLoading])
 
   const hasMovies = unranked.length > 0 || Object.values(tierMovies).some((tier) => tier.length > 0)
+  const selectedMonthLabel = (() => {
+    const monthIndex = Number.parseInt(String(watchedMonth), 10)
+    if (Number.isInteger(monthIndex) && monthIndex >= 1 && monthIndex <= 12) {
+      return MONTH_LABELS[monthIndex - 1]
+    }
+    return 'All year'
+  })()
+  const selectedPeriodLabel = (() => {
+    const monthIndex = Number.parseInt(String(watchedMonth), 10)
+    if (sourceMode === 'export' && Number.isInteger(monthIndex) && monthIndex >= 1 && monthIndex <= 12) {
+      return `${MONTH_LABELS[monthIndex - 1]} ${loggedInYear}`
+    }
+    return loggedInYear
+  })()
+  const isFutureSelection = (() => {
+    if (sourceMode !== 'export') return false
+
+    const selectedYear = Number.parseInt(String(loggedInYear), 10)
+    if (!Number.isInteger(selectedYear)) return false
+
+    const now = new Date()
+    const currentYear = now.getFullYear()
+    const currentMonth = now.getMonth() + 1
+
+    if (selectedYear > currentYear) return true
+    if (selectedYear < currentYear) return false
+
+    const selectedMonth = Number.parseInt(String(watchedMonth), 10)
+    if (!Number.isInteger(selectedMonth)) return false
+    return selectedMonth > currentMonth
+  })()
+  const currentFuturePick = TIME_TRAVEL_PICKS[futurePickIndex % TIME_TRAVEL_PICKS.length]
+
+  useEffect(() => {
+    if (!isFutureSelection || isLoading || hasMovies || screen !== 'tierbox') {
+      return
+    }
+
+    const stateKey = `${selectedPeriodLabel}-${watchedMonth || 'all'}`
+    if (lastFutureStateKeyRef.current === stateKey) {
+      return
+    }
+
+    let nextIndex = 0
+    try {
+      const raw = window.localStorage.getItem(FUTURE_PICK_INDEX_KEY)
+      const parsed = Number.parseInt(String(raw), 10)
+      nextIndex = Number.isInteger(parsed) ? parsed : 0
+    } catch {
+      nextIndex = 0
+    }
+
+    setFuturePickIndex(nextIndex)
+
+    const followingIndex = (nextIndex + 1) % TIME_TRAVEL_PICKS.length
+    try {
+      window.localStorage.setItem(FUTURE_PICK_INDEX_KEY, String(followingIndex))
+    } catch {
+      // ignore localStorage write failures
+    }
+
+    lastFutureStateKeyRef.current = stateKey
+  }, [isFutureSelection, isLoading, hasMovies, screen, selectedPeriodLabel, watchedMonth])
+
+  useEffect(() => {
+    if (!isMonthMenuOpen) return
+
+    const onPointerDown = (event) => {
+      if (!monthDropdownRef.current) return
+      if (!monthDropdownRef.current.contains(event.target)) {
+        setIsMonthMenuOpen(false)
+      }
+    }
+
+    window.addEventListener('mousedown', onPointerDown)
+    return () => window.removeEventListener('mousedown', onPointerDown)
+  }, [isMonthMenuOpen])
+
+  useEffect(() => {
+    const isPillsState = screen === 'tierbox' && !isLoading && !hasMovies && !isFutureSelection
+    if (!isPillsState) return
+
+    setPillsPageHit(true)
+    try {
+      window.localStorage.setItem(PILLS_PAGE_HIT_KEY, '1')
+    } catch {
+      // ignore localStorage write failures
+    }
+  }, [screen, isLoading, hasMovies, isFutureSelection])
 
   useEffect(() => {
     if (!hasBoardData(initialBoardRef.current)) return
@@ -630,12 +748,26 @@ export default function App() {
         fileValue: exportFile,
         listValue: pendingGeneration.listUrl || '',
         loggedInYearValue: pendingGeneration.loggedInYear,
-        releasedInYearValue: pendingGeneration.releasedInYear,
+        watchedMonthValue: pendingGeneration.watchedMonth,
         yearValue: pendingGeneration.year,
         fromRestore: true,
       })
     })()
   }, [pendingGeneration, exportFile, isLoading, screen])
+
+  useEffect(() => {
+    if (screen !== 'home') return
+
+    stopActiveLoad()
+    if (isLoading) {
+      setLoading(false)
+    }
+    if (pendingGeneration) {
+      setPendingGeneration(null)
+    }
+    clearSavedPendingGeneration()
+    activeLoadStartedRef.current = false
+  }, [screen, isLoading, pendingGeneration, setLoading])
 
   useEffect(() => {
     if (suppressHistoryPushRef.current) {
@@ -649,18 +781,21 @@ export default function App() {
 
     const boardSnapshot = { tierList, tierMovies, unranked, isEditing, selectedMovieId }
 
-    if (!hasBoardData(boardSnapshot)) return
+    if (!hasBoardData(boardSnapshot)) {
+      clearSavedBoardState()
+      return
+    }
 
     writeSavedBoardState({
       screen,
       selectedTemplate,
       sourceMode,
       loggedInYear,
-      releasedInYear,
+      watchedMonth,
       listUrl,
       board: boardSnapshot,
     })
-  }, [screen, selectedTemplate, sourceMode, loggedInYear, releasedInYear, listUrl, tierList, tierMovies, unranked, isEditing, selectedMovieId])
+  }, [screen, selectedTemplate, sourceMode, loggedInYear, watchedMonth, listUrl, tierList, tierMovies, unranked, isEditing, selectedMovieId])
 
   function stopActiveLoad() {
     if (loadAbortRef.current) {
@@ -674,9 +809,8 @@ export default function App() {
     fileValue = exportFile,
     listValue = listUrl,
     loggedInYearValue = loggedInYear,
-    releasedInYearValue = releasedInYear,
-    yearValue = year,
-    fromRestore = false,
+    watchedMonthValue = watchedMonth,
+    yearValue = String(new Date().getFullYear()),
   } = {}) {
     stopActiveLoad()
     resetBoard()
@@ -690,7 +824,7 @@ export default function App() {
     const pendingSnapshot = {
       sourceMode: sourceModeValue,
       loggedInYear: loggedInYearValue,
-      releasedInYear: releasedInYearValue,
+      watchedMonth: watchedMonthValue,
       listUrl: listValue,
       year: yearValue,
     }
@@ -709,8 +843,8 @@ export default function App() {
           year: sourceModeValue === 'export' ? Number.parseInt(loggedInYearValue, 10) : yearValue,
           file: sourceModeValue === 'export' ? fileValue : null,
           listUrl: sourceModeValue === 'list' ? listValue : '',
-          releasedInYear: sourceModeValue === 'export' && Number.isInteger(Number.parseInt(releasedInYearValue, 10))
-            ? Number.parseInt(releasedInYearValue, 10)
+          watchedMonth: sourceModeValue === 'export' && watchedMonthValue && Number.isInteger(Number.parseInt(String(watchedMonthValue), 10))
+            ? Number.parseInt(String(watchedMonthValue), 10)
             : null,
           signal: controller.signal,
           onMeta: (meta) => {
@@ -726,20 +860,22 @@ export default function App() {
           },
         })
 
-        if (!controller.signal.aborted) {
-          setLoading(false)
-          setPendingGeneration(null)
-          clearSavedPendingGeneration()
-          activeLoadStartedRef.current = false
-          lastProgressRef.current = null
-        }
-      } catch (loadError) {
-        if (controller.signal.aborted) return
         setLoading(false)
         setPendingGeneration(null)
         clearSavedPendingGeneration()
         activeLoadStartedRef.current = false
         lastProgressRef.current = null
+      } catch (loadError) {
+        setLoading(false)
+        setPendingGeneration(null)
+        clearSavedPendingGeneration()
+        activeLoadStartedRef.current = false
+        lastProgressRef.current = null
+
+        if (controller.signal.aborted) {
+          return
+        }
+
         // Present a simple, non-technical message to users
         setError('Could not load films. Please try again.')
       }
@@ -779,6 +915,15 @@ export default function App() {
     setSelectedTemplate(template)
     setShowCustomEditor(false)
     applyTemplate(template.tiers)
+    if (hasMovies && pillsPageHit) {
+      setShowNeoReward(true)
+      setPillsPageHit(false)
+      try {
+        window.localStorage.removeItem(PILLS_PAGE_HIT_KEY)
+      } catch {
+        // ignore localStorage write failures
+      }
+    }
     setScreen('tierbox')
   }
 
@@ -799,6 +944,15 @@ export default function App() {
     setSelectedTemplate(template)
     setShowCustomEditor(false)
     applyTemplate(tiers)
+    if (hasMovies && pillsPageHit) {
+      setShowNeoReward(true)
+      setPillsPageHit(false)
+      try {
+        window.localStorage.removeItem(PILLS_PAGE_HIT_KEY)
+      } catch {
+        // ignore localStorage write failures
+      }
+    }
     setScreen('tierbox')
   }
 
@@ -806,19 +960,21 @@ export default function App() {
     stopActiveLoad()
     setLoading(false)
     setError(null)
+    // Clear board state first so the persistence effect does not immediately
+    // re-save stale tier data while navigating home.
+    resetBoard()
     setScreen('home')
     setSelectedTemplate(null)
     setShowCustomEditor(false)
     setCustomTierDraft(CUSTOM_TEMPLATE?.tiers || [])
     setLoggedInYear(String(new Date().getFullYear()))
-    setReleasedInYear('')
+    setWatchedMonth('')
     setListUrl('')
     setSourceMode('export')
     clearSavedBoardState()
     clearSavedPendingGeneration()
     setPendingGeneration(null)
     activeLoadStartedRef.current = false
-    resetBoard()
 
     if (typeof window !== 'undefined') {
       window.history.replaceState({ screen: 'home' }, '', `${window.location.origin}/`)
@@ -1099,6 +1255,24 @@ export default function App() {
       <PageShell>
         <div className="mx-auto max-w-6xl px-4 pt-0 pb-6 sm:px-6 sm:pt-1 sm:pb-8 lg:px-8">
           <div ref={exportRootRef}>
+            {showNeoReward ? (
+              <button
+                type="button"
+                onClick={() => setShowNeoReward(false)}
+                className="mx-auto block w-full max-w-5xl rounded-[2rem] border border-white/10 bg-slate-950/70 p-4 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur"
+                aria-label="Dismiss celebration"
+              >
+                <p className="mb-3 text-center text-base font-extrabold tracking-[0.08em] text-amber-300 sm:text-lg">
+                  WELL WELL WELL, IF IT AIN&apos;T THE
+                </p>
+                <img
+                  src="/on_a_roll_neo.png"
+                  alt="On a roll"
+                  className="mx-auto h-auto w-full rounded-xl object-contain"
+                />
+              </button>
+            ) : (
+              <>
             <header className="mb-3 grid grid-cols-1 items-center sm:mb-4">
               <div className="flex justify-center">
                 <Brand compact homeButton onClick={resetToHome} />
@@ -1109,7 +1283,7 @@ export default function App() {
               <div className="le-tierboard-export-surface">
                 <TierBoard templateId={selectedTemplate} onBack={resetToHome} onShare={handleShareBoard} onSave={handleSaveBoard} />
               </div>
-            ) : (
+            ) : isLoading ? (
               <div className="rounded-[2rem] border border-white/10 bg-slate-950/70 p-8 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur">
                 <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/5 text-2xl">
                   🎞️
@@ -1159,6 +1333,64 @@ export default function App() {
                   <LoadingPosterGrid />
                 </div>
               </div>
+            ) : isFutureSelection ? (
+              <div className="rounded-[2rem] border border-white/10 bg-slate-950/70 p-8 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur">
+               
+                <p className="text-lg font-semibold text-white">Trying to log films films from the future you are, young padawan.</p>
+                <p className="mt-2 text-sm leading-6 text-slate-300">
+                  
+                </p>
+                <p className="mt-2 text-sm leading-6 text-slate-300">
+                  Here&apos;s a movie for a time traveller like you.
+                </p>
+
+                <div className="mx-auto mt-6 w-fit rounded-2xl border border-white/10 bg-white/5 p-4">
+                  <img
+                    src={currentFuturePick.posterUrl}
+                    alt="time travel movie poster"
+                    className="h-56 w-40 rounded-lg object-cover"
+                    loading="lazy"
+                  />
+                  <p className="mt-3 text-center text-sm font-semibold text-white">
+                    {currentFuturePick.title}
+                  </p>
+                </div>
+
+                <div className="mt-4 flex items-center justify-center gap-3">
+                  <button
+                    onClick={resetToHome}
+                    className="rounded-xl border border-white/15 bg-transparent px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white"
+                  >
+                    Pick another period
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-[2rem] border border-white/10 bg-slate-950/70 p-8 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur">
+                <p className="text-lg font-semibold text-white">
+                  You didn&apos;t watch anything in {selectedPeriodLabel}
+                </p>
+
+                <div className="mx-auto mt-6 w-full max-w-5xl rounded-2xl border border-white/10 bg-white/5 p-3 sm:p-4">
+                  <img
+                    src="/pills.png"
+                    alt="No movies found"
+                    className="mx-auto h-auto w-full rounded-xl object-contain"
+                    loading="lazy"
+                  />
+                </div>
+
+                <div className="mt-4 flex items-center justify-center gap-3">
+                  <button
+                    onClick={resetToHome}
+                    className="rounded-xl border border-white/15 bg-transparent px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white"
+                  >
+                    Back home
+                  </button>
+                </div>
+              </div>
+            )}
+              </>
             )}
           </div>
         </div>
@@ -1340,17 +1572,55 @@ export default function App() {
 
                       <div className="space-y-1.5">
                         <label className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-400">
-                          Release year{' '}
-                          <span className="normal-case text-slate-500 tracking-normal font-normal">(optional)</span>
+                          Logged month
                         </label>
-                        <input
-                          className="min-h-12 w-full rounded-2xl border border-white/12 bg-white/5 px-4 py-3 text-base text-white placeholder:text-slate-500 outline-none transition focus:border-amber-400/60 focus:ring-2 focus:ring-amber-400/20"
-                          placeholder="e.g. 2019"
-                          inputMode="numeric"
-                          pattern="[0-9]*"
-                          value={releasedInYear}
-                          onChange={(event) => setReleasedInYear(event.target.value)}
-                        />
+                        <div className="relative" ref={monthDropdownRef}>
+                          <button
+                            type="button"
+                            onClick={() => setIsMonthMenuOpen((open) => !open)}
+                            className="min-h-12 w-full rounded-2xl border border-white/12 bg-gradient-to-b from-white/8 to-white/4 px-4 py-3 text-left text-base font-medium text-white outline-none transition hover:border-amber-300/50 focus:border-amber-400/60 focus:ring-2 focus:ring-amber-400/20"
+                            aria-haspopup="listbox"
+                            aria-expanded={isMonthMenuOpen}
+                          >
+                            <span>{selectedMonthLabel}</span>
+                            <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-slate-400">
+                              <svg width="14" height="14" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className={`transition-transform ${isMonthMenuOpen ? 'rotate-180' : ''}`}>
+                                <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
+                              </svg>
+                            </span>
+                          </button>
+
+                          {isMonthMenuOpen && (
+                            <div className="absolute bottom-full z-30 mb-2 max-h-64 w-full overflow-y-auto rounded-2xl border border-white/15 bg-[#090f23] shadow-xl shadow-black/40" role="listbox" aria-label="Logged month">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setWatchedMonth('')
+                                  setIsMonthMenuOpen(false)
+                                }}
+                                className={`w-full px-4 py-2.5 text-left text-sm transition ${watchedMonth === '' ? 'bg-amber-300/20 text-amber-200' : 'text-slate-200 hover:bg-white/10'}`}
+                              >
+                                All year
+                              </button>
+                              {MONTH_LABELS.map((label, idx) => {
+                                const value = String(idx + 1)
+                                return (
+                                  <button
+                                    key={label}
+                                    type="button"
+                                    onClick={() => {
+                                      setWatchedMonth(value)
+                                      setIsMonthMenuOpen(false)
+                                    }}
+                                    className={`w-full px-4 py-2.5 text-left text-sm transition ${watchedMonth === value ? 'bg-amber-300/20 text-amber-200' : 'text-slate-200 hover:bg-white/10'}`}
+                                  >
+                                    {label}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -1379,8 +1649,6 @@ export default function App() {
                         Any public list page on Letterboxd works.
                       </p>
                     </div>
-
-                    <input type="hidden" value={year} readOnly />
 
                     <button
                       type="submit"
