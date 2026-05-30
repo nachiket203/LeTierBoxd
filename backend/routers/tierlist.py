@@ -2,13 +2,17 @@ import logging
 import httpx
 import json
 import os
+import re
+import secrets
 from pathlib import Path
 
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, Form, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 from database import get_db
+from models.share_link import ShareLink
 from services.letterboxd import (
     parse_uploaded_letterboxd_export,
     parse_letterboxd_list_url,
@@ -28,6 +32,60 @@ from services.maintenance import normalize_source_name
 router = APIRouter()
 logger = logging.getLogger("letierboxd")
 DEBUG_BYPASS_CACHE = os.getenv("DEBUG_BYPASS_CACHE", "").strip().lower() in {"1", "true", "yes", "on"}
+SHARE_LINK_MAX_PAYLOAD_BYTES = 256_000
+SHARE_CODE_PATTERN = re.compile(r"^[A-Za-z0-9]{4,16}$")
+
+
+def _generate_share_code() -> str:
+    return secrets.token_urlsafe(5).replace("-", "").replace("_", "")[:8]
+
+
+def _normalize_share_code(raw_code: str) -> str:
+    code = (raw_code or "").strip()
+    if not code or not SHARE_CODE_PATTERN.fullmatch(code):
+        raise HTTPException(status_code=400, detail="Invalid share code.")
+    return code
+
+
+@router.post("/share-links")
+async def create_share_link(request: Request, db: Session = Depends(get_db)):
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid share payload.") from exc
+
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Invalid share payload.")
+
+    payload_json = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+    if len(payload_json.encode("utf-8")) > SHARE_LINK_MAX_PAYLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Share payload is too large.")
+
+    for _ in range(20):
+        share_link = ShareLink(code=_generate_share_code(), payload_json=payload_json)
+        db.add(share_link)
+        try:
+            db.commit()
+            return {"code": share_link.code, "snapshot": payload}
+        except IntegrityError:
+            db.rollback()
+
+    raise HTTPException(status_code=500, detail="Could not generate a unique share code.")
+
+
+@router.get("/share-links/{code}")
+def get_share_link(code: str, db: Session = Depends(get_db)):
+    code = _normalize_share_code(code)
+    share_link = db.query(ShareLink).filter(ShareLink.code == code).first()
+    if not share_link:
+        raise HTTPException(status_code=404, detail="Share link not found.")
+
+    try:
+        snapshot = json.loads(share_link.payload_json)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail="Share link payload is invalid.") from exc
+
+    return {"code": share_link.code, "snapshot": snapshot}
 
 
 def _get_valid_cached_movies(db: Session, source_name: str, year: int, films: List[Dict[str, Any]], watched_month: Optional[int] = None):

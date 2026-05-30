@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { streamTierList } from './lib/api'
+import { createShareLink, fetchShareLink, streamTierList } from './lib/api'
 import { useTierStore } from './store/tierStore'
 import TierBoard from './components/TierBoard/TierBoard'
 import { TIME_TRAVEL_PICKS } from './lib/timeTravelPick'
@@ -52,6 +52,7 @@ const TEMPLATE_CHOICES = [
 
 const REGULAR_TEMPLATES = TEMPLATE_CHOICES.filter((template) => template.id !== 'custom')
 const CUSTOM_TEMPLATE = TEMPLATE_CHOICES.find((template) => template.id === 'custom')
+const SWITCHABLE_TEMPLATES = TEMPLATE_CHOICES.filter((template) => template.id !== 'underrated-overrated' && template.id !== 'custom')
 
 const TEMPLATE_PALETTES = {
   classic: ['from-amber-500', 'to-orange-500'],
@@ -88,6 +89,9 @@ const MONTH_LABELS = [
 ]
 
 const BOARD_STORAGE_KEY = 'letierboxd.board.v1'
+const BOARD_SHARE_PARAM = 's'
+const BOARD_SHARE_LEGACY_PARAM = 'board'
+const BOARD_SHARE_CODE_PATTERN = /^[A-Za-z0-9]{4,16}$/
 const EXPORT_FILE_DB_NAME = 'letierboxd.export-file.v1'
 const EXPORT_FILE_STORE_NAME = 'export-file'
 const EXPORT_FILE_STORAGE_KEY = 'primary'
@@ -120,6 +124,75 @@ function readSavedPendingGeneration() {
     return parsed && typeof parsed === 'object' ? parsed : null
   } catch {
     return null
+  }
+}
+
+function parseSharedBoardPayload(payload) {
+  if (!payload) return null
+
+  try {
+    const parsed = JSON.parse(decodeURIComponent(payload))
+    return parsed && typeof parsed === 'object' ? parsed : null
+  } catch {
+    // fall through to legacy parsing
+  }
+
+  try {
+    const parsed = JSON.parse(decodeBase64Url(payload))
+    return parsed && typeof parsed === 'object' ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function decodeBase64Url(value) {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/')
+  const paddingLength = (4 - (normalized.length % 4)) % 4
+  const padded = `${normalized}${'='.repeat(paddingLength)}`
+
+  if (typeof window !== 'undefined' && typeof window.atob === 'function') {
+    const decoded = window.atob(padded)
+    const bytes = Uint8Array.from(decoded, (char) => char.charCodeAt(0))
+    return new TextDecoder().decode(bytes)
+  }
+
+  return ''
+}
+
+function isLikelyShareCode(value) {
+  return BOARD_SHARE_CODE_PATTERN.test((value || '').trim())
+}
+
+function readSharedBoardState() {
+  if (typeof window === 'undefined') return null
+
+  try {
+    const url = new URL(window.location.href)
+    const legacyPayload = url.searchParams.get(BOARD_SHARE_LEGACY_PARAM)
+    const shortOrLegacy = url.searchParams.get(BOARD_SHARE_PARAM)
+    const payload = legacyPayload || (isLikelyShareCode(shortOrLegacy) ? '' : shortOrLegacy)
+    if (!payload) return null
+
+    return parseSharedBoardPayload(payload)
+  } catch {
+    return null
+  }
+}
+
+function readSharedBoardCode() {
+  if (typeof window === 'undefined') return ''
+
+  try {
+    const url = new URL(window.location.href)
+    const codeFromQuery = (url.searchParams.get(BOARD_SHARE_PARAM) || '').trim()
+    if (isLikelyShareCode(codeFromQuery)) {
+      return codeFromQuery
+    }
+
+    const pathMatch = window.location.pathname.match(/^\/s\/([A-Za-z0-9]{4,16})$/)
+    return pathMatch?.[1] || ''
+  } catch {
+    return ''
   }
 }
 
@@ -484,33 +557,42 @@ function TemplateEditor({ draft, onChange, onApply, onCancel }) {
 // ─── App ──────────────────────────────────────────────────────────────────────
 
 export default function App() {
-  const savedSnapshot = readSavedBoardState()
-  const savedPendingGeneration = readSavedPendingGeneration()
+  const sharedBoardCode = readSharedBoardCode()
+  const savedSnapshot = sharedBoardCode ? null : readSavedBoardState()
+  const legacySharedSnapshot = sharedBoardCode ? null : readSharedBoardState()
+  const initialSnapshot = legacySharedSnapshot || savedSnapshot
+  const savedPendingGeneration = sharedBoardCode ? null : readSavedPendingGeneration()
+  const [sharedBoardSnapshot, setSharedBoardSnapshot] = useState(null)
+  const [sharedBoardLoading, setSharedBoardLoading] = useState(Boolean(sharedBoardCode))
+  const [sharedBoardError, setSharedBoardError] = useState('')
   const [screen, setScreen] = useState(() => {
+    if (sharedBoardCode) return 'home'
+
     if (typeof window !== 'undefined') {
       const pathScreen = getScreenFromPathname(window.location.pathname)
       // If user navigated manually to /tierbox, only honor it when there's
       // a saved pending generation or saved board data to restore. Otherwise
       // fall back to 'home' so we don't show a misleading loading state.
       if (pathScreen === 'tierbox') {
-        const hasSavedBoard = Boolean(savedPendingGeneration) || (savedSnapshot && hasBoardData(savedSnapshot.board))
+        const hasSavedBoard = Boolean(savedPendingGeneration) || hasBoardData(initialSnapshot?.board)
         if (hasSavedBoard) return 'tierbox'
         return 'home'
       }
       if (pathScreen !== 'home') return pathScreen
     }
-    return hasBoardData(savedSnapshot?.board)
+    return hasBoardData(initialSnapshot?.board)
       ? 'tierbox'
-      : (savedSnapshot?.screen === 'board' ? 'tierbox' : (savedSnapshot?.screen || 'home'))
+      : (initialSnapshot?.screen === 'board' ? 'tierbox' : (initialSnapshot?.screen || 'home'))
   })
-  const [loggedInYear, setLoggedInYear] = useState(() => savedSnapshot?.loggedInYear || String(new Date().getFullYear()))
-  const [watchedMonth, setWatchedMonth] = useState(() => savedSnapshot?.watchedMonth || '')
+  const [loggedInYear, setLoggedInYear] = useState(() => initialSnapshot?.loggedInYear || String(new Date().getFullYear()))
+  const [watchedMonth, setWatchedMonth] = useState(() => initialSnapshot?.watchedMonth || '')
   const [exportFile, setExportFile] = useState(null)
-  const [listUrl, setListUrl] = useState(() => savedSnapshot?.listUrl || '')
-  const [sourceMode, setSourceMode] = useState(() => savedSnapshot?.sourceMode || 'export')
+  const [listUrl, setListUrl] = useState(() => initialSnapshot?.listUrl || '')
+  const [sourceMode, setSourceMode] = useState(() => initialSnapshot?.sourceMode || 'export')
   const [pendingGeneration, setPendingGeneration] = useState(() => savedPendingGeneration)
   const [showExportButtonHighlight, setShowExportButtonHighlight] = useState(false)
   const [isMonthMenuOpen, setIsMonthMenuOpen] = useState(false)
+  const [showTemplateSwitcher, setShowTemplateSwitcher] = useState(false)
   const exportRootRef = useRef(null)
   const monthDropdownRef = useRef(null)
   const lastProgressRef = useRef(null)
@@ -518,17 +600,21 @@ export default function App() {
   const [stalled, setStalled] = useState(false)
   // Only allow auto-resume when there is a saved pending generation to restore.
   const resumeAllowedRef = useRef(Boolean(savedPendingGeneration))
-  const [selectedTemplate, setSelectedTemplate] = useState(() => savedSnapshot?.selectedTemplate || null)
+  const [selectedTemplate, setSelectedTemplate] = useState(() => initialSnapshot?.selectedTemplate || null)
   const [showCustomEditor, setShowCustomEditor] = useState(false)
   const [customTierDraft, setCustomTierDraft] = useState(CUSTOM_TEMPLATE?.tiers || [])
-  const initialBoardRef = useRef(savedSnapshot?.board)
+  const initialBoardRef = useRef(initialSnapshot?.board)
   const initialScreenRef = useRef(screen)
   const loadAbortRef = useRef(null)
   const activeLoadStartedRef = useRef(false)
   const lastFutureStateKeyRef = useRef('')
   const suppressHistoryPushRef = useRef(false)
   const [futurePickIndex, setFuturePickIndex] = useState(0)
-  const [sourceTitle, setSourceTitle] = useState('')
+  const [sourceTitle, setSourceTitle] = useState(() => initialSnapshot?.sourceTitle || '')
+  const [boardHeading, setBoardHeading] = useState('')
+  const [shareMessage, setShareMessage] = useState('')
+  const [sharePromptOpen, setSharePromptOpen] = useState(false)
+  const headingDirtyRef = useRef(false)
   const [pillsPageHit, setPillsPageHit] = useState(() => {
     if (typeof window === 'undefined') return false
     try {
@@ -538,6 +624,7 @@ export default function App() {
     }
   })
   const [showNeoReward, setShowNeoReward] = useState(false)
+  const activeSnapshot = sharedBoardSnapshot || initialSnapshot
   const {
     tierList,
     tierMovies,
@@ -585,6 +672,69 @@ export default function App() {
     }
   }, [isLoading])
 
+  useEffect(() => {
+    if (!sharedBoardCode) return
+
+    let cancelled = false
+
+    setSharedBoardLoading(true)
+    setSharedBoardError('')
+
+    void (async () => {
+      try {
+        const response = await fetchShareLink(sharedBoardCode)
+        if (cancelled) return
+
+        const snapshot = response?.snapshot
+        const board = snapshot?.board
+        if (!snapshot || typeof snapshot !== 'object' || !hasBoardData(board)) {
+          throw new Error('That shared board link is invalid or expired.')
+        }
+
+        useTierStore.setState({
+          tierList: board.tierList,
+          tierMovies: board.tierMovies,
+          unranked: board.unranked,
+          isEditing: false,
+          selectedMovieId: null,
+        })
+
+        setScreen('tierbox')
+        setLoggedInYear(snapshot.loggedInYear || String(new Date().getFullYear()))
+        setWatchedMonth(snapshot.watchedMonth || '')
+        setListUrl(snapshot.listUrl || '')
+        setSourceMode(snapshot.sourceMode || 'export')
+        setSelectedTemplate(snapshot.selectedTemplate || null)
+        setSourceTitle(snapshot.sourceTitle || '')
+        setPendingGeneration(null)
+        clearSavedPendingGeneration()
+        setLoading(false)
+        setError(null)
+        setStalled(false)
+        setShowNeoReward(false)
+        setPillsPageHit(false)
+        headingDirtyRef.current = false
+        initialBoardRef.current = board
+        initialScreenRef.current = 'tierbox'
+
+        if (typeof window !== 'undefined') {
+          window.history.replaceState({ screen: 'tierbox' }, '', `${window.location.origin}/?${BOARD_SHARE_PARAM}=${encodeURIComponent(sharedBoardCode)}`)
+        }
+      } catch (error) {
+        if (cancelled) return
+        setSharedBoardError(error instanceof Error ? error.message : 'Could not load the shared TierBox.')
+      } finally {
+        if (!cancelled) {
+          setSharedBoardLoading(false)
+        }
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [sharedBoardCode])
+
   const hasMovies = unranked.length > 0 || Object.values(tierMovies).some((tier) => tier.length > 0)
   const neoRewardVisible = showNeoReward || (screen === 'tierbox' && hasMovies && pillsPageHit && !isLoading)
   const selectedMonthLabel = (() => {
@@ -601,6 +751,7 @@ export default function App() {
     }
     return loggedInYear
   })()
+  const derivedBoardHeading = getExportHeading()
   const isFutureSelection = (() => {
     if (sourceMode !== 'export') return false
 
@@ -619,6 +770,12 @@ export default function App() {
     return selectedMonth > currentMonth
   })()
   const currentFuturePick = TIME_TRAVEL_PICKS[futurePickIndex % TIME_TRAVEL_PICKS.length]
+
+  useEffect(() => {
+    if (!headingDirtyRef.current) {
+      setBoardHeading(derivedBoardHeading)
+    }
+  }, [derivedBoardHeading])
 
   useEffect(() => {
     if (!isFutureSelection || isLoading || hasMovies || screen !== 'tierbox') {
@@ -829,6 +986,7 @@ export default function App() {
   } = {}) {
     stopActiveLoad()
     resetBoard()
+    headingDirtyRef.current = false
     setLoading(true)
     setError(null)
     setSelectedTemplate(null)
@@ -964,6 +1122,7 @@ export default function App() {
     // Clear board state first so the persistence effect does not immediately
     // re-save stale tier data while navigating home.
     resetBoard()
+    headingDirtyRef.current = false
     setScreen('home')
     setSelectedTemplate(null)
     setShowCustomEditor(false)
@@ -1025,6 +1184,45 @@ export default function App() {
     return `${sourceLabel}'s Letierboxd ${selectedPeriodLabel}`
   }
 
+  function getShareCaption() {
+    const appUrl = 'https://letierboxd.vercel.app/'
+    return `check out my Tierbox ${appUrl}, if you disagree, make your own.`
+  }
+
+  function buildShareSnapshot() {
+    return {
+      version: 1,
+      screen: 'tierbox',
+      selectedTemplate,
+      sourceMode,
+      loggedInYear,
+      watchedMonth,
+      listUrl,
+      sourceTitle,
+      board: {
+        tierList,
+        tierMovies,
+        unranked,
+        isEditing: false,
+        selectedMovieId: null,
+      },
+    }
+  }
+
+  async function copyShareLink(shareUrl) {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(shareUrl)
+      return true
+    }
+
+    if (typeof window !== 'undefined') {
+      window.prompt('Copy this TierBox link:', shareUrl)
+      return true
+    }
+
+    return false
+  }
+
   function toSafeFilenamePart(value) {
     return String(value)
       .normalize('NFKD')
@@ -1060,7 +1258,7 @@ export default function App() {
     logo.style.cssText = 'width:48px;height:48px;object-fit:contain;border-radius:8px;'
     const title = document.createElement('div')
     title.style.cssText = 'font-weight:700;font-size:18px'
-    title.textContent = getExportHeading()
+    title.textContent = boardHeading || getExportHeading()
     header.appendChild(logo)
     header.appendChild(title)
 
@@ -1175,35 +1373,39 @@ export default function App() {
     link.remove()
   }
 
+  function buildShareCaption(shareUrl) {
+    const monthLabel = selectedMonthLabel === 'All year' ? 'All year' : selectedMonthLabel
+    return `Check out my Tierbox for ${loggedInYear} (${monthLabel}), ${shareUrl}, if you disagree, make your own.`
+  }
+
   async function handleShareBoard() {
     try {
-      const caption = `Made with Letierboxd: https://letierboxd.vercel.app/`
-      const filename = buildExportFileName()
-      const blob = await buildBoardImageBlob()
-
-      if (!blob) throw new Error('Could not generate the share image.')
-
-      if (typeof navigator !== 'undefined' && navigator.share) {
-        const file = new File([blob], filename, { type: 'image/png' })
-        const shareData = {
-          title: getExportHeading(),
-          text: caption,
-          files: [file],
-        }
-
-        if (navigator.canShare?.(shareData)) {
-          await navigator.share(shareData)
-          return
-        }
+      const response = await createShareLink(buildShareSnapshot())
+      const shareCode = response?.code
+      if (!shareCode) {
+        throw new Error('Could not generate the share link.')
       }
 
-      await downloadBoardImage()
+      const shareUrl = `${window.location.origin}/?${BOARD_SHARE_PARAM}=${encodeURIComponent(shareCode)}`
+      const shareText = buildShareCaption(shareUrl)
+
+      await copyShareLink(shareText)
+      setShareMessage('Link copied.')
+      setSharePromptOpen(true)
+      window.setTimeout(() => setShareMessage(''), 4000)
     } catch (err) {
       console.error('Export failed', err)
+      setShareMessage('Could not create the link. Please try again.')
     }
   }
 
-  async function handleSaveBoard() {
+  async function handleSharePromptChoice(shouldDownload) {
+    setSharePromptOpen(false)
+
+    if (!shouldDownload) {
+      return
+    }
+
     try {
       await downloadBoardImage()
     } catch (err) {
@@ -1218,6 +1420,84 @@ export default function App() {
     if (file) {
       await saveExportFile(file)
     }
+  }
+
+  function handleBoardHeadingChange(value) {
+    headingDirtyRef.current = true
+    setBoardHeading(value)
+  }
+
+  function handleSwitchTemplate(template) {
+    setSelectedTemplate(template)
+    setShowCustomEditor(false)
+    const currentState = useTierStore.getState()
+    const nextTierList = template.tiers.map((label, index) => ({
+      id: `tier-${index + 1}`,
+      label,
+      color: currentState.tierList[index]?.color || TEMPLATE_PALETTES[template.id]?.[index] || '#6b7280',
+    }))
+
+    const nextTierMovies = Object.fromEntries(
+      nextTierList.map((tier, index) => {
+        const previousTier = currentState.tierList[index]
+        const previousMovies = previousTier ? currentState.tierMovies[previousTier.id] || [] : []
+        return [tier.id, [...previousMovies]]
+      })
+    )
+
+    const overflowMovies = currentState.tierList
+      .slice(nextTierList.length)
+      .flatMap((tier) => currentState.tierMovies[tier.id] || [])
+
+    useTierStore.setState({
+      isEditing: false,
+      tierList: nextTierList,
+      tierMovies: nextTierMovies,
+      unranked: [...currentState.unranked, ...overflowMovies],
+      selectedMovieId: null,
+    })
+    setShowTemplateSwitcher(false)
+    setScreen('tierbox')
+  }
+
+  function closeTemplateSwitcher() {
+    setShowTemplateSwitcher(false)
+    setShowCustomEditor(false)
+  }
+
+  if (sharedBoardCode && sharedBoardLoading) {
+    return (
+      <PageShell>
+        <div className="mx-auto flex min-h-screen max-w-3xl items-center justify-center px-4 py-10">
+          <div className="w-full rounded-[2rem] border border-white/10 bg-slate-950/80 p-8 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur">
+            <p className="text-sm font-semibold uppercase tracking-[0.35em] text-emerald-300/80">Opening shared TierBox</p>
+            <p className="mt-3 text-xl font-semibold text-white">Getting your board ready…</p>
+            <p className="mt-2 text-sm leading-6 text-slate-400">Just a second.</p>
+          </div>
+        </div>
+      </PageShell>
+    )
+  }
+
+  if (sharedBoardCode && sharedBoardError) {
+    return (
+      <PageShell>
+        <div className="mx-auto flex min-h-screen max-w-3xl items-center justify-center px-4 py-10">
+          <div className="w-full rounded-[2rem] border border-white/10 bg-slate-950/80 p-8 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur">
+            <p className="text-sm font-semibold uppercase tracking-[0.35em] text-rose-300/80">Shared link issue</p>
+            <p className="mt-3 text-xl font-semibold text-white">{sharedBoardError}</p>
+            <p className="mt-2 text-sm leading-6 text-slate-400">Try opening the link again, or make a new one.</p>
+            <button
+              type="button"
+              onClick={resetToHome}
+              className="mt-6 rounded-xl border border-white/15 bg-white/5 px-5 py-2 text-sm font-semibold text-slate-100 hover:bg-white/10"
+            >
+              Go home
+            </button>
+          </div>
+        </div>
+      </PageShell>
+    )
   }
 
   // ─── Template screen ──────────────────────────────────────────────────────
@@ -1315,9 +1595,82 @@ export default function App() {
               </div>
             </header>
 
+            <div className="mb-4 text-center">
+              <input
+                value={boardHeading}
+                onChange={(event) => handleBoardHeadingChange(event.target.value)}
+                className="w-full max-w-4xl border-b border-transparent bg-transparent text-center text-xl font-semibold tracking-tight text-white outline-none transition placeholder:text-slate-500 focus:border-white/15 sm:text-2xl"
+                aria-label="Tierbox heading"
+                spellCheck={false}
+              />
+            </div>
+
+            {showTemplateSwitcher && (
+              <div className="mb-4 rounded-[1.75rem] border border-white/10 bg-slate-950/85 p-4 shadow-2xl shadow-black/25 ring-1 ring-white/5 backdrop-blur sm:p-5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-sm font-semibold uppercase tracking-[0.28em] text-sky-300/80">Switch templates</p>
+                    <p className="mt-1 text-sm text-slate-400">Pick a new look without leaving this page.</p>
+                  </div>
+                  {showCustomEditor && (
+                    <button
+                      type="button"
+                      onClick={() => setShowCustomEditor(false)}
+                      className="text-sm font-semibold text-slate-400 transition hover:text-white"
+                    >
+                      Back to templates
+                    </button>
+                  )}
+                </div>
+
+                {!showCustomEditor ? (
+                  <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    {SWITCHABLE_TEMPLATES.map((template) => (
+                      <button
+                        key={template.id}
+                        type="button"
+                        onClick={() => handleSwitchTemplate(template)}
+                        className={`group rounded-[1.5rem] border p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/6 ${selectedTemplate?.id === template.id ? 'border-white/35 bg-white/8' : 'border-white/10 bg-white/4'}`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <div className="text-lg font-semibold text-white">{template.label}</div>
+                            <div className="mt-1 text-sm leading-6 text-slate-400">{template.description}</div>
+                          </div>
+                          <div className="rounded-full border border-white/10 bg-white/8 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-200">
+                            {template.tiers.length}
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mt-4">
+                    <TemplateEditor
+                      draft={customTierDraft}
+                      onChange={handleCustomTierChange}
+                      onApply={() => {
+                        handleCustomTemplateApply()
+                        setShowTemplateSwitcher(false)
+                      }}
+                      onCancel={closeTemplateSwitcher}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
             {hasMovies ? (
               <div className="le-tierboard-export-surface">
-                <TierBoard templateId={selectedTemplate} onBack={resetToHome} onShare={handleShareBoard} onSave={handleSaveBoard} />
+                <TierBoard
+                  templateId={selectedTemplate}
+                  onBack={resetToHome}
+                  onShare={handleShareBoard}
+                  shareMessage={shareMessage}
+                  sharePromptOpen={sharePromptOpen}
+                  onSharePromptChoice={handleSharePromptChoice}
+                  onSwitchTemplates={() => setShowTemplateSwitcher((current) => !current)}
+                />
               </div>
             ) : isLoading ? (
               <div className="rounded-[2rem] border border-white/10 bg-slate-950/70 p-8 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur">

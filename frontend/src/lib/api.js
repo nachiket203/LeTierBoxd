@@ -88,3 +88,43 @@ export async function streamTierList({ year, watchedMonth = null, file = null, l
 
   await parseNdjsonStream(res, { onMeta, onMovie, onDone })
 }
+
+export async function createShareLink(snapshot) {
+  let res
+
+  try {
+    res = await fetch(`${BASE_URL}/share-links`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(snapshot),
+    })
+  } catch {
+    throw new Error('Could not reach the backend to create a share link.')
+  }
+
+  if (!res.ok) {
+    const message = await res.json().catch(() => null)
+    throw new Error(message?.detail || `Server returned ${res.status}`)
+  }
+
+  return res.json()
+}
+
+export async function fetchShareLink(code) {
+  let res
+
+  try {
+    res = await fetch(`${BASE_URL}/share-links/${encodeURIComponent(code)}`)
+  } catch {
+    throw new Error('Could not reach the backend to load the shared board.')
+  }
+
+  if (!res.ok) {
+    const message = await res.json().catch(() => null)
+    throw new Error(message?.detail || `Server returned ${res.status}`)
+  }
+
+  return res.json()
+}

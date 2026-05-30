@@ -31,7 +31,7 @@ export default function UnrankedPool({ movies }) {
   const showLoadingTiles = isLoading && movies.length === 0
 
   return (
-    <div className="mt-4">
+    <div ref={setNodeRef} className="mt-4 rounded-2xl border border-dashed border-white/8 bg-white/3 p-2 transition-colors">
       <p className="text-gray-400 text-xs uppercase tracking-widest mb-2 px-1">
         Unranked — {movies.length} films
         {!isEditing && isMobile && selectedMovieId && (
@@ -43,10 +43,7 @@ export default function UnrankedPool({ movies }) {
         items={movies.map((m) => m.tmdbId)}
         strategy={rectSortingStrategy}
       >
-        <div
-          ref={setNodeRef}
-          className="flex flex-wrap gap-1"
-        >
+        <div className="flex min-h-24 flex-wrap gap-1">
           {showLoadingTiles
             ? Array.from({ length: 12 }).map((_, index) => (
                 <div

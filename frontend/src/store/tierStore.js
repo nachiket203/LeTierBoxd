@@ -50,13 +50,36 @@ export const useTierStore = create((set) => ({
       }
     }),
 
-  applyTemplate: (labels) =>
-    set(() => {
+  applyTemplate: (labels, options = {}) =>
+    set((state) => {
       const tierList = buildTierList(labels)
+
+      if (!options.preserveBoard) {
+        return {
+          isEditing: false,
+          tierList,
+          tierMovies: Object.fromEntries(tierList.map(t => [t.id, []])),
+          selectedMovieId: null,
+        }
+      }
+
+      const nextTierMovies = Object.fromEntries(
+        tierList.map((tier, index) => {
+          const previousTier = state.tierList[index]
+          const previousMovies = previousTier ? state.tierMovies[previousTier.id] || [] : []
+          return [tier.id, [...previousMovies] ]
+        })
+      )
+
+      const overflowMovies = state.tierList
+        .slice(tierList.length)
+        .flatMap((tier) => state.tierMovies[tier.id] || [])
+
       return {
         isEditing: false,
         tierList,
-        tierMovies: Object.fromEntries(tierList.map(t => [t.id, []])),
+        tierMovies: nextTierMovies,
+        unranked: [...state.unranked, ...overflowMovies],
         selectedMovieId: null,
       }
     }),
