@@ -3,7 +3,7 @@ import {
   useSensor, useSensors, pointerWithin, rectIntersection,
 } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTierStore } from '../../store/tierStore'
 import TierRow from './TierRow'
 import UnrankedPool from './UnrankedPool'
@@ -15,18 +15,10 @@ function customCollision(args) {
   return hits.length > 0 ? hits : rectIntersection(args)
 }
 
-export default function TierBoard({ onShare, onSave }) {
+export default function TierBoard({ onShare, onSwitchTemplates, shareMessage, sharePromptOpen, onSharePromptChoice }) {
   const { tierList, tierMovies, unranked, moveMovie, reorderTiers, addTier, isEditing, toggleEditing } = useTierStore()
   const [activeMovie, setActiveMovie] = useState(null)
-  const [showSaveButton, setShowSaveButton] = useState(false)
-  const saveRevealTimerRef = useRef(null)
   const isMobile = useMobile()
-
-  useEffect(() => () => {
-    if (saveRevealTimerRef.current) {
-      clearTimeout(saveRevealTimerRef.current)
-    }
-  }, [])
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -77,14 +69,7 @@ export default function TierBoard({ onShare, onSave }) {
   }
 
   function handleShareClick() {
-    if (saveRevealTimerRef.current) {
-      clearTimeout(saveRevealTimerRef.current)
-    }
-
     onShare && onShare()
-    saveRevealTimerRef.current = setTimeout(() => {
-      setShowSaveButton(true)
-    }, 5000)
   }
 
   return (
@@ -116,8 +101,7 @@ export default function TierBoard({ onShare, onSave }) {
           <p className="mt-3 text-sm text-gray-400">Tap a movie, then tap a tier name to place it.</p>
         )}
 
-        {/* Edit Tiers button placed between the tier rows and the unranked pool */}
-        <div className="le-edit-controls mt-3 flex items-center justify-start">
+        <div className="le-edit-controls mt-3 flex flex-wrap items-center justify-start gap-3">
           <button
             onClick={toggleEditing}
             className={`min-h-11 rounded-xl border px-4 py-2 text-sm font-semibold transition-colors ${
@@ -128,29 +112,57 @@ export default function TierBoard({ onShare, onSave }) {
           >
             {isEditing ? '✓ Done' : '✏️ Edit Tiers'}
           </button>
+          <button
+            type="button"
+            onClick={onSwitchTemplates}
+            className="min-h-11 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-slate-100 transition hover:bg-white/10"
+          >
+            Switch templates
+          </button>
         </div>
 
         <div className="unranked-pool">
           <UnrankedPool movies={unranked} />
         </div>
 
-        {/* Share and save buttons below the pool */}
-        <div className="le-share-controls mt-4 flex flex-wrap items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={handleShareClick}
-            className="rounded-xl border border-sky-400 bg-sky-400/10 px-5 py-2 text-sm font-semibold text-sky-100 hover:bg-sky-400/20"
-          >
-            Share
-          </button>
-          {showSaveButton && (
+        <div className="le-share-controls mt-4 flex flex-col items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
-              onClick={() => onSave && onSave()}
-              className="rounded-xl border border-white/15 bg-white/5 px-5 py-2 text-sm font-semibold text-slate-100 hover:bg-white/10"
+              onClick={handleShareClick}
+              className="rounded-xl border border-sky-400 bg-sky-400/10 px-5 py-2 text-sm font-semibold text-sky-100 hover:bg-sky-400/20"
             >
-              Save image
+              Share your Tierbox!
             </button>
+          </div>
+          {shareMessage && (
+            <p className="max-w-md text-center text-xs leading-5 text-emerald-100/90">
+              {shareMessage}
+            </p>
+          )}
+
+          {sharePromptOpen && (
+            <div className="mt-1 w-full max-w-lg rounded-[1.4rem] border border-white/10 bg-slate-950/90 p-4 shadow-2xl shadow-black/30 ring-1 ring-white/5 backdrop-blur">
+              <p className="text-center text-sm font-medium text-white">
+                Download the Tierbox image as well, would you kindly?
+              </p>
+              <div className="mt-3 flex items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onSharePromptChoice?.(true)}
+                  className="rounded-xl bg-amber-400 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-amber-300"
+                >
+                  Yes, please
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSharePromptChoice?.(false)}
+                  className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-slate-100 transition hover:bg-white/10"
+                >
+                  No thanks
+                </button>
+              </div>
+            </div>
           )}
         </div>
 
