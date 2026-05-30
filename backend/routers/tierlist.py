@@ -127,9 +127,10 @@ async def build_tierlist(db: Session, source_name: str, year: int, films: List[D
     return {"username": source_name, "year": year, "movies": movies, "cached": False}
 
 
-async def stream_tierlist(db: Session, source_name: str, year: int, films: List[Dict[str, Any]], watched_month: Optional[int] = None):
+async def stream_tierlist(db: Session, source_name: str, year: int, films: List[Dict[str, Any]], watched_month: Optional[int] = None, source_title: Optional[str] = None):
     async def event_stream():
         try:
+            display_title = source_title or source_name
             cached, cached_movies, resume_from, complete = _get_cached_progress_state(db, source_name, year, films, watched_month=watched_month)
             logger.info(
                 "tierlist stream start source_name=%s year=%s films=%s bypass_cache=%s cached_found=%s",
@@ -147,7 +148,7 @@ async def stream_tierlist(db: Session, source_name: str, year: int, films: List[
                     year,
                     len(cached_movies),
                 )
-                yield json.dumps({"type": "meta", "username": source_name, "year": year, "cached": True, "total": len(cached_movies)}) + "\n"
+                yield json.dumps({"type": "meta", "username": source_name, "source_title": display_title, "year": year, "cached": True, "total": len(cached_movies)}) + "\n"
                 for index, movie in enumerate(cached_movies, start=1):
                     yield json.dumps({"type": "movie", "movie": movie, "index": index, "total": len(cached_movies)}) + "\n"
                 yield json.dumps({"type": "done", "cached": True, "movies": len(cached_movies)}) + "\n"
@@ -163,7 +164,7 @@ async def stream_tierlist(db: Session, source_name: str, year: int, films: List[
                 movies = []
                 resume_from = 0
 
-            yield json.dumps({"type": "meta", "username": source_name, "year": year, "cached": False, "total": len(films)}) + "\n"
+            yield json.dumps({"type": "meta", "username": source_name, "source_title": display_title, "year": year, "cached": False, "total": len(films)}) + "\n"
 
             for index, movie in enumerate(cached_movies, start=1):
                 yield json.dumps({"type": "movie", "movie": movie, "index": index, "total": len(films)}) + "\n"
@@ -246,7 +247,7 @@ async def post_tierlist(
         )
         if list_url:
             try:
-                films = await parse_letterboxd_list_url(list_url)
+                films, list_title = await parse_letterboxd_list_url(list_url)
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -259,13 +260,13 @@ async def post_tierlist(
                 )
 
                 async def empty_stream():
-                    yield json.dumps({"type": "meta", "username": normalize_letterboxd_list_source_name(list_url), "year": year, "cached": False, "total": 0}) + "\n"
+                    yield json.dumps({"type": "meta", "username": normalize_letterboxd_list_source_name(list_url), "source_title": list_title, "year": year, "cached": False, "total": 0}) + "\n"
                     yield json.dumps({"type": "done", "cached": False, "movies": 0}) + "\n"
 
                 return StreamingResponse(empty_stream(), media_type="application/x-ndjson")
 
             source_name = normalize_letterboxd_list_source_name(list_url)
-            logger.info("tierlist parsed %s unique films from list_url=%s", len(films), list_url)
+            logger.info("tierlist parsed %s unique films from list_url=%s title=%s", len(films), list_url, list_title)
         else:
             file_bytes = await file.read()
             # validate optional watched_month
@@ -283,7 +284,7 @@ async def post_tierlist(
                     watched_month,
                 )
                 async def empty_stream():
-                    yield json.dumps({"type": "meta", "username": normalize_source_name(file.filename), "year": year, "cached": False, "total": 0}) + "\n"
+                    yield json.dumps({"type": "meta", "username": normalize_source_name(file.filename), "source_title": normalize_source_name(file.filename), "year": year, "cached": False, "total": 0}) + "\n"
                     yield json.dumps({"type": "done", "cached": False, "movies": 0}) + "\n"
 
                 return StreamingResponse(empty_stream(), media_type="application/x-ndjson")
@@ -292,7 +293,7 @@ async def post_tierlist(
             logger.info("tierlist parsed %s unique films from upload filename=%s", len(films), file.filename)
 
         logger.info("tierlist normalized source_name=%s year=%s watched_month=%s", source_name, year, watched_month)
-        return await stream_tierlist(db, source_name, year, films, watched_month=watched_month)
+        return await stream_tierlist(db, source_name, year, films, watched_month=watched_month, source_title=list_title if list_url else (normalize_source_name(file.filename) if file and file.filename else source_name))
 
     except HTTPException:
         db.rollback()

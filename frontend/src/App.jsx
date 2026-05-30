@@ -528,6 +528,7 @@ export default function App() {
   const lastFutureStateKeyRef = useRef('')
   const suppressHistoryPushRef = useRef(false)
   const [futurePickIndex, setFuturePickIndex] = useState(0)
+  const [sourceTitle, setSourceTitle] = useState('')
   const [pillsPageHit, setPillsPageHit] = useState(() => {
     if (typeof window === 'undefined') return false
     try {
@@ -585,6 +586,7 @@ export default function App() {
   }, [isLoading])
 
   const hasMovies = unranked.length > 0 || Object.values(tierMovies).some((tier) => tier.length > 0)
+  const neoRewardVisible = showNeoReward || (screen === 'tierbox' && hasMovies && pillsPageHit && !isLoading)
   const selectedMonthLabel = (() => {
     const monthIndex = Number.parseInt(String(watchedMonth), 10)
     if (Number.isInteger(monthIndex) && monthIndex >= 1 && monthIndex <= 12) {
@@ -832,6 +834,7 @@ export default function App() {
     setSelectedTemplate(null)
     setShowCustomEditor(false)
     setCustomTierDraft(CUSTOM_TEMPLATE?.tiers || [])
+    setSourceTitle('')
     activeLoadStartedRef.current = true
 
     const pendingSnapshot = {
@@ -862,6 +865,9 @@ export default function App() {
           signal: controller.signal,
           onMeta: (meta) => {
             lastProgressRef.current = Date.now()
+            if (meta?.source_title) {
+              setSourceTitle(meta.source_title)
+            }
           },
           onMovie: (movie) => { lastProgressRef.current = Date.now(); appendMovies([movie]) },
           onDone: () => {
@@ -962,10 +968,18 @@ export default function App() {
     setSelectedTemplate(null)
     setShowCustomEditor(false)
     setCustomTierDraft(CUSTOM_TEMPLATE?.tiers || [])
+    setSourceTitle('')
     setLoggedInYear(String(new Date().getFullYear()))
     setWatchedMonth('')
     setListUrl('')
     setSourceMode('export')
+    setShowNeoReward(false)
+    setPillsPageHit(false)
+    try {
+      window.localStorage.removeItem(PILLS_PAGE_HIT_KEY)
+    } catch {
+      // ignore localStorage write failures
+    }
     clearSavedBoardState()
     clearSavedPendingGeneration()
     setPendingGeneration(null)
@@ -993,12 +1007,39 @@ export default function App() {
     }
   }
 
+  function getSourceDisplayName() {
+    if (sourceMode === 'list') {
+      return sourceTitle.trim() || extractListNameFromUrl(listUrl)
+    }
+
+    return extractUsernameFromRaw(exportFile?.name || 'letterboxd')
+  }
+
+  function getExportHeading() {
+    const sourceLabel = getSourceDisplayName()
+
+    if (sourceMode === 'list') {
+      return sourceLabel
+    }
+
+    return `${sourceLabel}'s Letierboxd ${selectedPeriodLabel}`
+  }
+
+  function toSafeFilenamePart(value) {
+    return String(value)
+      .normalize('NFKD')
+      .replace(/[<>:"/\\|?*\u0000-\u001F]/g, '')
+      .replace(/\s+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .toLowerCase()
+      .slice(0, 120)
+  }
+
   function buildExportFileName() {
-    const sourceLabel = sourceMode === 'list'
-      ? extractListNameFromUrl(listUrl)
-      : extractUsernameFromRaw(exportFile?.name || 'letterboxd')
-    const y = sourceMode === 'export' ? (loggedInYear || String(new Date().getFullYear())) : (year || String(new Date().getFullYear()))
-    return `${sourceLabel.replace(/\s+/g, '-').toLowerCase()}-letierboxd-${y}.png`
+    const sourceLabel = getSourceDisplayName()
+    const periodLabel = selectedPeriodLabel
+    return `${toSafeFilenamePart(sourceLabel)}-letierboxd-${toSafeFilenamePart(periodLabel)}.png`
   }
 
   async function buildBoardImageBlob() {
@@ -1010,9 +1051,6 @@ export default function App() {
     const container = root.querySelector('.le-tierboard-export-surface') || root
 
     const boardClone = container.cloneNode(true)
-    const sourceLabel = sourceMode === 'list'
-      ? extractListNameFromUrl(listUrl)
-      : extractUsernameFromRaw(exportFile?.name || 'letterboxd')
     const header = document.createElement('div')
     header.className = 'le-export-header'
     header.style.cssText = 'display:flex;align-items:center;gap:12px;padding:12px 18px;color:white;'
@@ -1022,9 +1060,7 @@ export default function App() {
     logo.style.cssText = 'width:48px;height:48px;object-fit:contain;border-radius:8px;'
     const title = document.createElement('div')
     title.style.cssText = 'font-weight:700;font-size:18px'
-    title.textContent = sourceMode === 'list'
-      ? sourceLabel
-      : `${sourceLabel}'s Letierboxd ${loggedInYear}`
+    title.textContent = getExportHeading()
     header.appendChild(logo)
     header.appendChild(title)
 
@@ -1141,9 +1177,6 @@ export default function App() {
 
   async function handleShareBoard() {
     try {
-      const sourceLabel = sourceMode === 'list'
-        ? extractListNameFromUrl(listUrl)
-        : extractUsernameFromRaw(exportFile?.name || 'letterboxd')
       const caption = `Made with Letierboxd: https://letierboxd.vercel.app/`
       const filename = buildExportFileName()
       const blob = await buildBoardImageBlob()
@@ -1153,7 +1186,7 @@ export default function App() {
       if (typeof navigator !== 'undefined' && navigator.share) {
         const file = new File([blob], filename, { type: 'image/png' })
         const shareData = {
-          title: sourceMode === 'list' ? sourceLabel : `${sourceLabel}'s Letierboxd`,
+          title: getExportHeading(),
           text: caption,
           files: [file],
         }
@@ -1250,10 +1283,18 @@ export default function App() {
       <PageShell>
         <div className="mx-auto max-w-6xl px-4 pt-0 pb-6 sm:px-6 sm:pt-1 sm:pb-8 lg:px-8">
           <div ref={exportRootRef}>
-            {showNeoReward ? (
+            {neoRewardVisible ? (
               <button
                 type="button"
-                onClick={() => setShowNeoReward(false)}
+                onClick={() => {
+                  setShowNeoReward(false)
+                  setPillsPageHit(false)
+                  try {
+                    window.localStorage.removeItem(PILLS_PAGE_HIT_KEY)
+                  } catch {
+                    // ignore localStorage write failures
+                  }
+                }}
                 className="mx-auto block w-full max-w-5xl rounded-[2rem] border border-white/10 bg-slate-950/70 p-4 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur"
                 aria-label="Dismiss celebration"
               >
@@ -1403,7 +1444,7 @@ export default function App() {
         <header className="mb-8 text-center sm:mb-10">
           <Brand />
           <p className="mt-4 text-sm font-medium tracking-widest text-slate-500 uppercase">
-            Your watchlist. Your verdicts. Your Tierbox.
+            {/* Your watchlist. Your verdicts. Your Tierbox. */}
           </p>
         </header>
 

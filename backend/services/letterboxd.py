@@ -18,6 +18,11 @@ LETTERBOXD_LIST_ITEM_PATTERN = re.compile(
     re.DOTALL,
 )
 LETTERBOXD_NEXT_LINK_PATTERN = re.compile(r'<a[^>]+class="next"[^>]+href="(?P<href>[^"]+)"', re.DOTALL)
+LETTERBOXD_LIST_TITLE_PATTERN = re.compile(
+    r'<meta[^>]+property="og:title"[^>]+content="(?P<content>[^"]+)"',
+    re.IGNORECASE,
+)
+LETTERBOXD_PAGE_TITLE_PATTERN = re.compile(r'<title>(?P<content>[^<]+)</title>', re.IGNORECASE)
 
 
 def _extract_diary_workbook_from_zip(file_bytes: bytes) -> bytes:
@@ -87,12 +92,28 @@ def normalize_letterboxd_list_source_name(list_url: str) -> str:
     return "letterboxd-list-" + "-".join(path_parts).lower()
 
 
-async def parse_letterboxd_list_url(list_url: str, max_pages: int = 20) -> List[Dict[str, Any]]:
+def _extract_letterboxd_list_title(html: str) -> str:
+    for pattern in (LETTERBOXD_LIST_TITLE_PATTERN, LETTERBOXD_PAGE_TITLE_PATTERN):
+        match = pattern.search(html)
+        if not match:
+            continue
+
+        title = unescape(match.group("content")).strip()
+        title = re.sub(r"\s*[-–—|]\s*Letterboxd(?:\s*\(.*\))?$", "", title, flags=re.IGNORECASE)
+        title = re.sub(r"\s*\|\s*Letterboxd(?:\s*\(.*\))?$", "", title, flags=re.IGNORECASE)
+        title = re.sub(r"\s*\(Letterboxd\)$", "", title, flags=re.IGNORECASE)
+        return title.strip() or "Letterboxd List"
+
+    return "Letterboxd List"
+
+
+async def parse_letterboxd_list_url(list_url: str, max_pages: int = 20) -> Tuple[List[Dict[str, Any]], str]:
     """Parse a public Letterboxd list page into film dicts, following pagination."""
     start_url = _normalize_letterboxd_list_url(list_url)
     films: List[Dict[str, Any]] = []
     seen: set[tuple[str, Optional[int]]] = set()
     visited_urls: set[str] = set()
+    list_title = "Letterboxd List"
 
     headers = {
         "User-Agent": (
@@ -112,6 +133,9 @@ async def parse_letterboxd_list_url(list_url: str, max_pages: int = 20) -> List[
             response = await client.get(current_url)
             response.raise_for_status()
             html = response.text
+
+            if current_url == start_url:
+                list_title = _extract_letterboxd_list_title(html)
 
             for match in LETTERBOXD_LIST_ITEM_PATTERN.finditer(html):
                 raw_name = match.group("name")
@@ -137,7 +161,7 @@ async def parse_letterboxd_list_url(list_url: str, max_pages: int = 20) -> List[
             current_url = urljoin(current_url, next_match.group("href"))
 
     logger.info("Parsed %s unique films from Letterboxd list url=%s", len(films), start_url)
-    return films
+    return films, list_title
 
 
 def _normalize_key(value: str) -> str:
