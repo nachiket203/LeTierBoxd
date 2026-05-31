@@ -47,13 +47,18 @@ export default function TierBoard({
   onCloseMailbox,
   onClearFilmMailMovie,
   filmMailSubmitting,
+  replacementMatchesCurrentSlot,
+  filmMailPreviewFallbackRecommendation,
+  filmMailDropFlashMovie,
+  filmMailHiddenMovieId,
 }) {
   const { tierList, tierMovies, unranked, moveMovie, reorderTiers, addTier, isEditing, toggleEditing } = useTierStore()
+  const { selectedMovieId } = useTierStore()
   const [activeMovie, setActiveMovie] = useState(null)
+  const [filmMailDraggingMovieId, setFilmMailDraggingMovieId] = useState(null)
   const filmMailDropMovieRef = useRef(null)
   const filmMailDropHoverRef = useRef(false)
   const isMobile = useMobile()
-
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } })
@@ -81,12 +86,15 @@ export default function TierBoard({
     const all = [...tierList.flatMap(t => tierMovies[t.id] || []), ...unranked]
     const movie = all.find(m => m.tmdbId === active.id) || null
     setActiveMovie(movie)
+    setFilmMailDraggingMovieId(null)
     filmMailDropMovieRef.current = movie
     filmMailDropHoverRef.current = false
   }
 
   function handleDragOver({ active, over }) {
-    filmMailDropHoverRef.current = Boolean(over && over.id === 'film-mail-dropzone' && !isEditing && !isTierId(active.id))
+    const isFilmMailHover = Boolean(over && over.id === 'film-mail-dropzone' && !isEditing && !isTierId(active.id))
+    filmMailDropHoverRef.current = isFilmMailHover
+    setFilmMailDraggingMovieId(isFilmMailHover ? active.id : null)
   }
 
   function handleDragEnd({ active, over }) {
@@ -94,6 +102,7 @@ export default function TierBoard({
     filmMailDropMovieRef.current = null
     const filmMailHovered = filmMailDropHoverRef.current
     filmMailDropHoverRef.current = false
+    setFilmMailDraggingMovieId(null)
     setActiveMovie(null)
 
     if (filmMailHovered && filmMailMovie) {
@@ -139,7 +148,12 @@ export default function TierBoard({
           loading={filmMailLoading}
           error={filmMailError}
           mailboxCount={filmMailSurface?.mailboxCount || 0}
+          filmMailSelectedMovie={filmMailSelectedMovie}
+          selectedMovieId={selectedMovieId}
+          dropFlashMovie={filmMailDropFlashMovie}
+          hiddenMovieId={filmMailHiddenMovieId}
           onOpenPreview={onOpenPreview}
+          onOpenPassForward={onOpenPassForward}
           onHoverChange={(isOver) => {
             filmMailDropHoverRef.current = isOver
           }}
@@ -148,7 +162,7 @@ export default function TierBoard({
         <SortableContext items={tierIds} strategy={verticalListSortingStrategy}>
           <div className="overflow-hidden rounded-2xl border border-gray-800 bg-gray-900/40 shadow-2xl shadow-black/20">
             {tierList.map(tier => (
-              <TierRow key={tier.id} tier={tier} />
+              <TierRow key={tier.id} tier={tier} hiddenMovieId={filmMailHiddenMovieId || filmMailDraggingMovieId} />
             ))}
           </div>
         </SortableContext>
@@ -166,10 +180,10 @@ export default function TierBoard({
           <p className="mt-3 text-sm text-gray-400">Tap a movie, then tap a tier name to place it.</p>
         )}
 
-        <div className="le-edit-controls mt-3 flex flex-wrap items-center justify-start gap-3">
+        <div className="le-edit-controls mt-3 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-start">
           <button
             onClick={toggleEditing}
-            className={`min-h-11 rounded-xl border px-4 py-2 text-sm font-semibold transition-colors ${
+            className={`min-h-11 w-full rounded-xl border px-4 py-2 text-sm font-semibold transition-colors sm:w-auto ${
               isEditing
                 ? 'bg-green-600 border-green-500 text-white'
                 : 'border-gray-600 text-gray-300 hover:text-white hover:border-gray-400'
@@ -180,22 +194,22 @@ export default function TierBoard({
           <button
             type="button"
             onClick={onSwitchTemplates}
-            className="min-h-11 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-slate-100 transition hover:bg-white/10"
+            className="min-h-11 w-full rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-slate-100 transition hover:bg-white/10 sm:w-auto"
           >
             Switch templates
           </button>
         </div>
 
         <div className="unranked-pool">
-          <UnrankedPool movies={unranked} />
+          <UnrankedPool movies={unranked} hiddenMovieId={filmMailHiddenMovieId || filmMailDraggingMovieId} />
         </div>
 
-        <div className="le-share-controls mt-4 flex flex-col items-center gap-2">
-          <div className="flex flex-wrap items-center justify-center gap-3">
+        <div className="le-share-controls mt-4 flex flex-col items-stretch gap-2 sm:items-center">
+          <div className="flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
             <button
               type="button"
               onClick={handleShareClick}
-              className="rounded-xl border border-sky-400 bg-sky-400/10 px-5 py-2 text-sm font-semibold text-sky-100 hover:bg-sky-400/20"
+              className="min-h-11 rounded-xl border border-sky-400 bg-sky-400/10 px-5 py-3 text-sm font-semibold text-sky-100 hover:bg-sky-400/20 sm:py-2"
             >
               Share your Tierbox!
             </button>
@@ -211,18 +225,18 @@ export default function TierBoard({
               <p className="text-center text-sm font-medium text-white">
                 Download the Tierbox image as well, would you kindly?
               </p>
-              <div className="mt-3 flex items-center justify-center gap-3">
+              <div className="mt-3 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
                 <button
                   type="button"
                   onClick={() => onSharePromptChoice?.(true)}
-                  className="rounded-xl bg-amber-400 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-amber-300"
+                  className="min-h-11 rounded-xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-amber-300 sm:py-2"
                 >
                   Yes, please
                 </button>
                 <button
                   type="button"
                   onClick={() => onSharePromptChoice?.(false)}
-                  className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-slate-100 transition hover:bg-white/10"
+                  className="min-h-11 rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-sm font-semibold text-slate-100 transition hover:bg-white/10 sm:py-2"
                 >
                   No thanks
                 </button>
@@ -239,6 +253,7 @@ export default function TierBoard({
       <FilmMailPreviewModal
         open={filmMailPreviewOpen}
         recommendation={filmMailSurface?.recommendation}
+        fallbackRecommendation={filmMailPreviewFallbackRecommendation}
         loading={filmMailLoading}
         error={filmMailError}
         mailboxCount={filmMailSurface?.mailboxCount || 0}
@@ -260,6 +275,7 @@ export default function TierBoard({
         onClearMovie={onClearFilmMailMovie}
         error={filmMailPassError}
         replacementRecommendation={filmMailSurface?.currentRecommendation}
+        replacementMatchesCurrentSlot={replacementMatchesCurrentSlot}
       />
 
       <FilmMailMailboxModal

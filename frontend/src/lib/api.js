@@ -129,11 +129,31 @@ export async function fetchShareLink(code) {
   return res.json()
 }
 
-export async function fetchFilmMailSurface({ viewerUser, periodYear, periodMonth = 0, viewerKey, signal }) {
+export async function fetchHomePosters({ limit = 30, signal } = {}) {
+  const params = new URLSearchParams({
+    limit: String(limit),
+  })
+
+  let res
+  try {
+    res = await fetch(`${BASE_URL}/home-posters?${params.toString()}`, { signal })
+  } catch {
+    throw new Error('Could not reach the backend to load the home posters.')
+  }
+
+  if (!res.ok) {
+    const message = await res.json().catch(() => null)
+    throw new Error(message?.detail || `Server returned ${res.status}`)
+  }
+
+  return res.json()
+}
+
+export async function fetchFilmMailSurface({ viewerUser, periodYear = null, periodMonth = null, viewerKey, signal }) {
   const params = new URLSearchParams({
     viewer_user: viewerUser,
-    period_year: String(periodYear),
-    period_month: String(periodMonth || 0),
+    ...(periodYear !== null && periodYear !== undefined ? { period_year: String(periodYear) } : {}),
+    ...(periodMonth !== null && periodMonth !== undefined ? { period_month: String(periodMonth) } : {}),
     viewer_key: viewerKey,
   })
 

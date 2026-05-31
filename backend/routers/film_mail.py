@@ -82,8 +82,8 @@ class FilmMailPassForwardRequest(BaseModel):
 
 class FilmMailSurfaceRequest(BaseModel):
     viewer_user: str = Field(min_length=1, max_length=120)
-    period_year: int = Field(ge=1900, le=3000)
-    period_month: int = Field(default=0, ge=0, le=12)
+    period_year: Optional[int] = Field(default=None, ge=1900, le=3000)
+    period_month: Optional[int] = Field(default=None, ge=0, le=12)
     viewer_key: str = Field(min_length=8, max_length=64)
 
 
@@ -104,6 +104,7 @@ class FilmMailSurfaceResponse(BaseModel):
     hasMail: bool
     recommendation: Optional[dict]
     currentRecommendation: Optional[dict]
+    fallbackRecommendation: Optional[dict]
     mailboxCount: int
     periodLabel: str
 
@@ -116,8 +117,8 @@ class FilmMailMailboxResponse(BaseModel):
 @router.get("/surface")
 def get_surface(
     viewer_user: str = Query(..., min_length=1, max_length=120),
-    period_year: int = Query(..., ge=1900, le=3000),
-    period_month: int = Query(0, ge=0, le=12),
+    period_year: Optional[int] = Query(None, ge=1900, le=3000),
+    period_month: Optional[int] = Query(None, ge=0, le=12),
     viewer_key: str = Query(..., min_length=8, max_length=64),
     db: Session = Depends(get_db),
 ):
@@ -128,8 +129,6 @@ def get_surface(
     recommendations = (
         db.query(FilmMailRecommendation)
         .filter(
-            FilmMailRecommendation.period_year == period_year,
-            FilmMailRecommendation.period_month == month_value,
             FilmMailRecommendation.sender_user != normalized_viewer,
         )
         .order_by(asc(FilmMailRecommendation.shown_count), asc(FilmMailRecommendation.last_shown_at), desc(FilmMailRecommendation.created_at))
@@ -139,20 +138,42 @@ def get_surface(
     current_recommendation = (
         db.query(FilmMailRecommendation)
         .filter(
-            FilmMailRecommendation.period_year == period_year,
-            FilmMailRecommendation.period_month == month_value,
             FilmMailRecommendation.sender_user == normalized_viewer,
         )
+        .order_by(desc(FilmMailRecommendation.created_at), desc(FilmMailRecommendation.id))
         .first()
     )
+
+    slot_recommendation = None
+    if period_year is not None:
+        slot_recommendation = (
+            db.query(FilmMailRecommendation)
+            .filter(
+                FilmMailRecommendation.sender_user == normalized_viewer,
+                FilmMailRecommendation.period_year == period_year,
+                FilmMailRecommendation.period_month == month_value,
+            )
+            .order_by(desc(FilmMailRecommendation.created_at), desc(FilmMailRecommendation.id))
+            .first()
+        )
+
+    latest_recommendation = (
+        db.query(FilmMailRecommendation)
+        .order_by(desc(FilmMailRecommendation.created_at), desc(FilmMailRecommendation.id))
+        .first()
+    )
+
+    current_recommendation = slot_recommendation or current_recommendation or latest_recommendation
+    fallback_recommendation = recommendations[0] if recommendations else None
 
     if not recommendations:
         return {
             "hasMail": False,
             "recommendation": None,
             "currentRecommendation": _recommendation_payload(db, current_recommendation) if current_recommendation else None,
+            "fallbackRecommendation": None,
             "mailboxCount": 0,
-            "periodLabel": _period_label(period_year, month_value),
+            "periodLabel": current_recommendation and _recommendation_payload(db, current_recommendation)["periodLabel"] or "All time",
         }
 
     unseen = []
@@ -171,7 +192,17 @@ def get_surface(
         else:
             unseen.append(recommendation)
 
-    chosen = unseen[0] if unseen else recommendations[0]
+    if not unseen:
+        return {
+            "hasMail": False,
+            "recommendation": None,
+            "currentRecommendation": _recommendation_payload(db, current_recommendation) if current_recommendation else None,
+            "fallbackRecommendation": _recommendation_payload(db, fallback_recommendation) if fallback_recommendation else None,
+            "mailboxCount": len(recommendations),
+            "periodLabel": current_recommendation and _recommendation_payload(db, current_recommendation)["periodLabel"] or "All time",
+        }
+
+    chosen = unseen[0]
     chosen.shown_count = (chosen.shown_count or 0) + 1
     chosen.last_shown_at = datetime.now(timezone.utc)
 
@@ -181,8 +212,8 @@ def get_surface(
                 recommendation_id=chosen.id,
                 viewer_key=normalized_viewer_key,
                 viewer_user=normalized_viewer,
-                viewer_period_year=period_year,
-                viewer_period_month=month_value,
+                viewer_period_year=chosen.period_year,
+                viewer_period_month=chosen.period_month,
                 surface="banner",
             )
         )
@@ -194,8 +225,9 @@ def get_surface(
         "hasMail": True,
         "recommendation": _recommendation_payload(db, chosen),
         "currentRecommendation": _recommendation_payload(db, current_recommendation) if current_recommendation else None,
+        "fallbackRecommendation": _recommendation_payload(db, fallback_recommendation) if fallback_recommendation else None,
         "mailboxCount": len(recommendations),
-        "periodLabel": _period_label(period_year, month_value),
+        "periodLabel": _recommendation_payload(db, chosen)["periodLabel"],
     }
 
 
