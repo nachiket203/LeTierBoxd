@@ -3,21 +3,55 @@ import {
   useSensor, useSensors, pointerWithin, rectIntersection,
 } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTierStore } from '../../store/tierStore'
 import TierRow from './TierRow'
 import UnrankedPool from './UnrankedPool'
 import MoviePoster from './MoviePoster'
 import { useMobile } from '../../hooks/useMobile'
+import { FilmMailLauncher, FilmMailMailboxModal, FilmMailPassModal, FilmMailPreviewModal } from '../FilmMail/FilmMail'
 
 function customCollision(args) {
   const hits = pointerWithin(args)
   return hits.length > 0 ? hits : rectIntersection(args)
 }
 
-export default function TierBoard({ onShare, onSwitchTemplates, shareMessage, sharePromptOpen, onSharePromptChoice }) {
+export default function TierBoard({
+  onShare,
+  onSwitchTemplates,
+  shareMessage,
+  sharePromptOpen,
+  onSharePromptChoice,
+  filmMailSurface,
+  filmMailLoading,
+  filmMailError,
+  filmMailPassError,
+  filmMailMailboxError,
+  filmMailPreviewOpen,
+  onOpenPreview,
+  onOpenPassForward,
+  onClosePreview,
+  onOpenMailbox,
+  filmMailPassOpen,
+  filmMailMailboxOpen,
+  filmMailMailboxItems,
+  filmMailMailboxIndex,
+  onMailboxNext,
+  onMailboxPrev,
+  filmMailSelectedMovie,
+  filmMailMessage,
+  onFilmMailMessageChange,
+  onFilmMailMovieDrop,
+  onFilmMailSubmit,
+  onClosePassForward,
+  onCloseMailbox,
+  onClearFilmMailMovie,
+  filmMailSubmitting,
+}) {
   const { tierList, tierMovies, unranked, moveMovie, reorderTiers, addTier, isEditing, toggleEditing } = useTierStore()
   const [activeMovie, setActiveMovie] = useState(null)
+  const filmMailDropMovieRef = useRef(null)
+  const filmMailDropHoverRef = useRef(false)
   const isMobile = useMobile()
 
   const sensors = useSensors(
@@ -45,11 +79,30 @@ export default function TierBoard({ onShare, onSwitchTemplates, shareMessage, sh
     if (isTierId(active.id)) return
     if (isEditing) return
     const all = [...tierList.flatMap(t => tierMovies[t.id] || []), ...unranked]
-    setActiveMovie(all.find(m => m.tmdbId === active.id) || null)
+    const movie = all.find(m => m.tmdbId === active.id) || null
+    setActiveMovie(movie)
+    filmMailDropMovieRef.current = movie
+    filmMailDropHoverRef.current = false
+  }
+
+  function handleDragOver({ active, over }) {
+    filmMailDropHoverRef.current = Boolean(over && over.id === 'film-mail-dropzone' && !isEditing && !isTierId(active.id))
   }
 
   function handleDragEnd({ active, over }) {
+    const filmMailMovie = filmMailDropMovieRef.current
+    filmMailDropMovieRef.current = null
+    const filmMailHovered = filmMailDropHoverRef.current
+    filmMailDropHoverRef.current = false
     setActiveMovie(null)
+
+    if (filmMailHovered && filmMailMovie) {
+      const movie = filmMailMovie
+      if (movie) {
+        onFilmMailMovieDrop?.(movie)
+      }
+      return
+    }
 
     if (!over) return
 
@@ -78,8 +131,20 @@ export default function TierBoard({ onShare, onSwitchTemplates, shareMessage, sh
         sensors={sensors}
         collisionDetection={customCollision}
         onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
       >
+        <FilmMailLauncher
+          recommendation={filmMailSurface?.recommendation}
+          loading={filmMailLoading}
+          error={filmMailError}
+          mailboxCount={filmMailSurface?.mailboxCount || 0}
+          onOpenPreview={onOpenPreview}
+          onHoverChange={(isOver) => {
+            filmMailDropHoverRef.current = isOver
+          }}
+        />
+
         <SortableContext items={tierIds} strategy={verticalListSortingStrategy}>
           <div className="overflow-hidden rounded-2xl border border-gray-800 bg-gray-900/40 shadow-2xl shadow-black/20">
             {tierList.map(tier => (
@@ -170,6 +235,42 @@ export default function TierBoard({ onShare, onSwitchTemplates, shareMessage, sh
           {activeMovie && <MoviePoster movie={activeMovie} isOverlay />}
         </DragOverlay>
       </DndContext>
+
+      <FilmMailPreviewModal
+        open={filmMailPreviewOpen}
+        recommendation={filmMailSurface?.recommendation}
+        loading={filmMailLoading}
+        error={filmMailError}
+        mailboxCount={filmMailSurface?.mailboxCount || 0}
+        onBrowseMailbox={onOpenMailbox}
+        onPassForward={onOpenPassForward}
+        onClose={onClosePreview}
+      />
+
+      <FilmMailPassModal
+        open={filmMailPassOpen}
+        selectedMovie={filmMailSelectedMovie}
+        message={filmMailMessage}
+        onMessageChange={onFilmMailMessageChange}
+        onClose={onClosePassForward}
+        onSubmit={onFilmMailSubmit}
+        submitDisabled={!filmMailSelectedMovie || !filmMailMessage.trim()}
+        submitting={filmMailSubmitting}
+        warningText="You may update this recommendation later. Only your latest recommendation for this month/year will be kept."
+        onClearMovie={onClearFilmMailMovie}
+        error={filmMailPassError}
+        replacementRecommendation={filmMailSurface?.currentRecommendation}
+      />
+
+      <FilmMailMailboxModal
+        open={filmMailMailboxOpen}
+        items={filmMailMailboxItems}
+        index={filmMailMailboxIndex}
+        onPrev={onMailboxPrev}
+        onNext={onMailboxNext}
+        onClose={onCloseMailbox}
+        error={filmMailMailboxError}
+      />
     </div>
   )
 }

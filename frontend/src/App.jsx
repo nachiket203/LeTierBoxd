@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createShareLink, fetchShareLink, streamTierList } from './lib/api'
+import { createShareLink, fetchShareLink, streamTierList, fetchFilmMailSurface, fetchFilmMailbox, passFilmMailForward } from './lib/api'
 import { useTierStore } from './store/tierStore'
 import TierBoard from './components/TierBoard/TierBoard'
 import { TIME_TRAVEL_PICKS } from './lib/timeTravelPick'
@@ -99,6 +99,8 @@ const EXPORT_BUTTON_HIGHLIGHT_KEY = 'letierboxd.export-button-highlighted.v1'
 const PENDING_GENERATION_KEY = 'letierboxd.pending-generation.v1'
 const FUTURE_PICK_INDEX_KEY = 'letierboxd.future-time-pick-index.v1'
 const PILLS_PAGE_HIT_KEY = 'letierboxd.pills-page-hit.v1'
+const NEO_REWARD_SEEN_KEY = 'letierboxd.neo-reward-seen.v1'
+const FILM_MAIL_VIEWER_KEY = 'letierboxd.film-mail.viewer-key.v1'
 const STALL_TIMEOUT_MS = 30000 // consider failing if no progress for 30s
 // Health poller removed — backend is kept alive externally (cron).
 
@@ -213,6 +215,24 @@ function clearSavedPendingGeneration() {
     window.localStorage.removeItem(PENDING_GENERATION_KEY)
   } catch {
     // Ignore storage errors.
+  }
+}
+
+function getOrCreateFilmMailViewerKey() {
+  if (typeof window === 'undefined') return ''
+
+  try {
+    const existing = window.localStorage.getItem(FILM_MAIL_VIEWER_KEY)
+    if (existing) return existing
+
+    const generated = typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `fm-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+
+    window.localStorage.setItem(FILM_MAIL_VIEWER_KEY, generated)
+    return generated
+  } catch {
+    return `fm-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
   }
 }
 
@@ -614,6 +634,20 @@ export default function App() {
   const [boardHeading, setBoardHeading] = useState('')
   const [shareMessage, setShareMessage] = useState('')
   const [sharePromptOpen, setSharePromptOpen] = useState(false)
+  const [filmMailSurface, setFilmMailSurface] = useState(null)
+  const [filmMailSurfaceLoading, setFilmMailSurfaceLoading] = useState(false)
+  const [filmMailError, setFilmMailError] = useState('')
+  const [filmMailPreviewOpen, setFilmMailPreviewOpen] = useState(false)
+  const [filmMailPassOpen, setFilmMailPassOpen] = useState(false)
+  const [filmMailMailboxOpen, setFilmMailMailboxOpen] = useState(false)
+  const [filmMailMailboxItems, setFilmMailMailboxItems] = useState([])
+  const [filmMailMailboxIndex, setFilmMailMailboxIndex] = useState(0)
+  const [filmMailSelectedMovie, setFilmMailSelectedMovie] = useState(null)
+  const [filmMailMessage, setFilmMailMessage] = useState('')
+  const [filmMailPassError, setFilmMailPassError] = useState('')
+  const [filmMailMailboxError, setFilmMailMailboxError] = useState('')
+  const [filmMailSubmitting, setFilmMailSubmitting] = useState(false)
+  const [filmMailViewerKey] = useState(() => getOrCreateFilmMailViewerKey())
   const headingDirtyRef = useRef(false)
   const [pillsPageHit, setPillsPageHit] = useState(() => {
     if (typeof window === 'undefined') return false
@@ -751,6 +785,12 @@ export default function App() {
     }
     return loggedInYear
   })()
+  const filmMailPeriodMonth = (() => {
+    const monthIndex = Number.parseInt(String(watchedMonth), 10)
+    return Number.isInteger(monthIndex) && monthIndex >= 1 && monthIndex <= 12 ? monthIndex : 0
+  })()
+  const filmMailPeriodYear = Number.parseInt(String(loggedInYear), 10) || new Date().getFullYear()
+  const filmMailViewerUser = getSourceDisplayName()
   const derivedBoardHeading = getExportHeading()
   const isFutureSelection = (() => {
     if (sourceMode !== 'export') return false
@@ -776,6 +816,43 @@ export default function App() {
       setBoardHeading(derivedBoardHeading)
     }
   }, [derivedBoardHeading])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || screen !== 'tierbox' || !hasMovies || !filmMailViewerKey) {
+      return
+    }
+
+    let cancelled = false
+
+    setFilmMailSurfaceLoading(true)
+    setFilmMailError('')
+
+    void (async () => {
+      try {
+        const response = await fetchFilmMailSurface({
+          viewerUser: filmMailViewerUser,
+          periodYear: filmMailPeriodYear,
+          periodMonth: filmMailPeriodMonth,
+          viewerKey: filmMailViewerKey,
+        })
+
+        if (cancelled) return
+        setFilmMailSurface(response)
+      } catch (error) {
+        if (cancelled) return
+        setFilmMailSurface(null)
+        setFilmMailError(error instanceof Error ? error.message : 'Could not load Film Mail.')
+      } finally {
+        if (!cancelled) {
+          setFilmMailSurfaceLoading(false)
+        }
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [screen, hasMovies, filmMailViewerKey, filmMailViewerUser, filmMailPeriodYear, filmMailPeriodMonth])
 
   useEffect(() => {
     if (!isFutureSelection || isLoading || hasMovies || screen !== 'tierbox') {
@@ -838,10 +915,20 @@ export default function App() {
     const shouldShowNeoReward = screen === 'tierbox' && hasMovies && pillsPageHit && !isLoading
     if (!shouldShowNeoReward) return
 
+    try {
+      if (window.localStorage.getItem(NEO_REWARD_SEEN_KEY) === '1') {
+        setPillsPageHit(false)
+        return
+      }
+    } catch {
+      // ignore localStorage read failures
+    }
+
     setShowNeoReward(true)
     setPillsPageHit(false)
     try {
       window.localStorage.removeItem(PILLS_PAGE_HIT_KEY)
+      window.localStorage.setItem(NEO_REWARD_SEEN_KEY, '1')
     } catch {
       // ignore localStorage write failures
     }
@@ -934,6 +1021,17 @@ export default function App() {
     if (isLoading) {
       setLoading(false)
     }
+    setFilmMailSurface(null)
+    setFilmMailError('')
+    setFilmMailPreviewOpen(false)
+    setFilmMailPassOpen(false)
+    setFilmMailMailboxOpen(false)
+    setFilmMailMailboxItems([])
+    setFilmMailMailboxIndex(0)
+    setFilmMailSelectedMovie(null)
+    setFilmMailMessage('')
+    setFilmMailPassError('')
+    setFilmMailMailboxError('')
     if (pendingGeneration) {
       setPendingGeneration(null)
     }
@@ -987,6 +1085,17 @@ export default function App() {
     stopActiveLoad()
     resetBoard()
     headingDirtyRef.current = false
+    setFilmMailSurface(null)
+    setFilmMailError('')
+    setFilmMailPreviewOpen(false)
+    setFilmMailPassOpen(false)
+    setFilmMailMailboxOpen(false)
+    setFilmMailMailboxItems([])
+    setFilmMailMailboxIndex(0)
+    setFilmMailSelectedMovie(null)
+    setFilmMailMessage('')
+    setFilmMailPassError('')
+    setFilmMailMailboxError('')
     setLoading(true)
     setError(null)
     setSelectedTemplate(null)
@@ -1119,6 +1228,17 @@ export default function App() {
     stopActiveLoad()
     setLoading(false)
     setError(null)
+    setFilmMailSurface(null)
+    setFilmMailError('')
+    setFilmMailPreviewOpen(false)
+    setFilmMailPassOpen(false)
+    setFilmMailMailboxOpen(false)
+    setFilmMailMailboxItems([])
+    setFilmMailMailboxIndex(0)
+    setFilmMailSelectedMovie(null)
+    setFilmMailMessage('')
+    setFilmMailPassError('')
+    setFilmMailMailboxError('')
     // Clear board state first so the persistence effect does not immediately
     // re-save stale tier data while navigating home.
     resetBoard()
@@ -1413,6 +1533,123 @@ export default function App() {
     }
   }
 
+  function openFilmMailPassForward() {
+    setFilmMailPassError('')
+    setFilmMailPreviewOpen(false)
+    setFilmMailPassOpen(true)
+  }
+
+  function openFilmMailPreview() {
+    setFilmMailPassError('')
+    setFilmMailPreviewOpen(true)
+  }
+
+  function closeFilmMailPreview() {
+    setFilmMailPreviewOpen(false)
+  }
+
+  function closeFilmMailPassForward() {
+    setFilmMailPassOpen(false)
+    setFilmMailPassError('')
+  }
+
+  function handleFilmMailMovieDrop(movie) {
+    setFilmMailSelectedMovie(movie)
+    setFilmMailPassError('')
+    setFilmMailPreviewOpen(false)
+    setFilmMailPassOpen(true)
+  }
+
+  function handleClearFilmMailMovie() {
+    setFilmMailSelectedMovie(null)
+    setFilmMailPassError('')
+  }
+
+  async function handleFilmMailSubmit() {
+    if (!filmMailSelectedMovie) return
+    if (!filmMailMessage.trim()) {
+      setFilmMailPassError('Add a short note before sending it forward.')
+      return
+    }
+
+    setFilmMailSubmitting(true)
+    setFilmMailPassError('')
+
+    try {
+      await passFilmMailForward({
+        sender_user: filmMailViewerUser,
+        period_year: filmMailPeriodYear,
+        period_month: filmMailPeriodMonth,
+        movie_tmdb_id: filmMailSelectedMovie.tmdbId,
+        message: filmMailMessage.trim().slice(0, 120),
+        viewer_key: filmMailViewerKey,
+      })
+
+      closeFilmMailPassForward()
+      setFilmMailMessage('')
+      setFilmMailSelectedMovie(null)
+      setFilmMailPreviewOpen(false)
+
+      const [surfaceResponse, mailboxResponse] = await Promise.all([
+        fetchFilmMailSurface({
+          viewerUser: filmMailViewerUser,
+          periodYear: filmMailPeriodYear,
+          periodMonth: filmMailPeriodMonth,
+          viewerKey: filmMailViewerKey,
+        }).catch(() => null),
+        fetchFilmMailbox({ limit: 20, offset: 0 }).catch(() => null),
+      ])
+
+      if (surfaceResponse) {
+        setFilmMailSurface(surfaceResponse)
+      }
+
+      if (mailboxResponse) {
+        setFilmMailMailboxItems(mailboxResponse.items || [])
+        setFilmMailMailboxIndex(0)
+      }
+    } catch (error) {
+      setFilmMailPassError(error instanceof Error ? error.message : 'Could not send Film Mail.')
+    } finally {
+      setFilmMailSubmitting(false)
+    }
+  }
+
+  async function openFilmMailbox() {
+    setFilmMailMailboxError('')
+
+    try {
+      const response = await fetchFilmMailbox({ limit: 20, offset: 0 })
+      setFilmMailMailboxItems(response.items || [])
+      setFilmMailMailboxIndex(0)
+      setFilmMailMailboxOpen(true)
+    } catch (error) {
+      setFilmMailMailboxItems([])
+      setFilmMailMailboxIndex(0)
+      setFilmMailMailboxError(error instanceof Error ? error.message : 'Could not open the mailbox.')
+      setFilmMailMailboxOpen(true)
+    }
+  }
+
+  function closeFilmMailbox() {
+    setFilmMailMailboxOpen(false)
+    setFilmMailMailboxError('')
+  }
+
+  function handleMailboxNext() {
+    setFilmMailMailboxIndex((current) => {
+      if (!filmMailMailboxItems.length) return 0
+      return (current + 1) % filmMailMailboxItems.length
+    })
+  }
+
+  function handleMailboxPrev() {
+    setFilmMailMailboxIndex((current) => {
+      if (!filmMailMailboxItems.length) return 0
+      return (current - 1 + filmMailMailboxItems.length) % filmMailMailboxItems.length
+    })
+  }
+
   async function handleExportFileChange(file) {
     setExportFile(file)
     setError(null)
@@ -1571,13 +1808,17 @@ export default function App() {
                   setPillsPageHit(false)
                   try {
                     window.localStorage.removeItem(PILLS_PAGE_HIT_KEY)
+                    window.localStorage.setItem(NEO_REWARD_SEEN_KEY, '1')
                   } catch {
                     // ignore localStorage write failures
                   }
                 }}
-                className="mx-auto block w-full max-w-5xl rounded-[2rem] border border-white/10 bg-slate-950/70 p-4 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur"
+                className="relative mx-auto block w-full max-w-5xl rounded-[2rem] border border-white/10 bg-slate-950/70 p-4 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur"
                 aria-label="Dismiss celebration"
               >
+                <span className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-slate-950/90 text-lg font-semibold text-white/80 shadow-lg shadow-black/20">
+                  ×
+                </span>
                 <p className="mb-3 text-center text-base font-extrabold tracking-[0.08em] text-amber-300 sm:text-lg">
                   WELL WELL WELL, IF IT AIN&apos;T THE
                 </p>
@@ -1669,6 +1910,31 @@ export default function App() {
                   shareMessage={shareMessage}
                   sharePromptOpen={sharePromptOpen}
                   onSharePromptChoice={handleSharePromptChoice}
+                  filmMailSurface={filmMailSurface}
+                  filmMailLoading={filmMailSurfaceLoading}
+                  filmMailError={filmMailError}
+                  filmMailPassError={filmMailPassError}
+                  filmMailMailboxError={filmMailMailboxError}
+                  onOpenPreview={openFilmMailPreview}
+                  onOpenPassForward={openFilmMailPassForward}
+                  onOpenMailbox={openFilmMailbox}
+                  filmMailPreviewOpen={filmMailPreviewOpen}
+                  onClosePreview={closeFilmMailPreview}
+                  filmMailPassOpen={filmMailPassOpen}
+                  filmMailMailboxOpen={filmMailMailboxOpen}
+                  filmMailMailboxItems={filmMailMailboxItems}
+                  filmMailMailboxIndex={filmMailMailboxIndex}
+                  onMailboxNext={handleMailboxNext}
+                  onMailboxPrev={handleMailboxPrev}
+                  filmMailSelectedMovie={filmMailSelectedMovie}
+                  filmMailMessage={filmMailMessage}
+                  onFilmMailMessageChange={setFilmMailMessage}
+                  onFilmMailMovieDrop={handleFilmMailMovieDrop}
+                  onFilmMailSubmit={handleFilmMailSubmit}
+                  onClosePassForward={closeFilmMailPassForward}
+                  onCloseMailbox={closeFilmMailbox}
+                  onClearFilmMailMovie={handleClearFilmMailMovie}
+                  filmMailSubmitting={filmMailSubmitting}
                   onSwitchTemplates={() => setShowTemplateSwitcher((current) => !current)}
                 />
               </div>

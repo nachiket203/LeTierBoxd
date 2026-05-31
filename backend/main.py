@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from database import engine, Base
 import models  # ensures all models are registered
-from routers import tierlist
+from routers import tierlist, film_mail
 
 Base.metadata.create_all(bind=engine)  # creates tables if they don't exist
 
@@ -70,6 +70,7 @@ app.add_middleware(
 )
 
 app.include_router(tierlist.router, prefix="/api")
+app.include_router(film_mail.router, prefix="/api")
 
 
 # Startup maintenance (legacy scraping/repair) removed to keep backend focused
