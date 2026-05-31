@@ -1,6 +1,6 @@
 import { useTierStore } from '../../store/tierStore'
 import { useMobile } from '../../hooks/useMobile'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 function PosterImage({ movie, isOverlay = false }) {
   const baseSrc = `https://image.tmdb.org/t/p/w185${movie.posterPath}`
@@ -40,19 +40,63 @@ function PosterImage({ movie, isOverlay = false }) {
 }
 
 export default function MoviePoster({ movie, isOverlay = false }) {
-  const { selectedMovieId, selectMovie, isEditing } = useTierStore()
+  const { selectedMovieId, selectMovie, isEditing, placeSelectedAt, tierMovies } = useTierStore()
   const isMobile = useMobile()
   const isSelected = selectedMovieId === movie.tmdbId
+  const ignoreNextClickRef = useRef(false)
 
   function handleClick(e) {
     if (!isMobile || isEditing) return
+
     e.stopPropagation() // don't bubble up to tier row
+
+    if (ignoreNextClickRef.current) {
+      ignoreNextClickRef.current = false
+      return
+    }
+
+    if (typeof window !== 'undefined' && window.__LETIERBOXD_DEBUG) {
+      // eslint-disable-next-line no-console
+      console.log('MoviePoster.handleClick', { id: movie.tmdbId, selectedMovieId, isMobile, isEditing })
+    }
+
+    // If there's already a selected movie (we're placing), and the tapped poster
+    // is different, try to place the selected movie before this poster.
+    if (selectedMovieId && selectedMovieId !== movie.tmdbId) {
+      try {
+        // find which tier (if any) contains this poster
+        let parentTier = null
+        for (const tId of Object.keys(tierMovies || {})) {
+          if ((tierMovies[tId] || []).find(m => m.tmdbId === movie.tmdbId)) {
+            parentTier = tId
+            break
+          }
+        }
+
+        if (parentTier) {
+          placeSelectedAt(parentTier, movie.tmdbId)
+          return
+        }
+      } catch {}
+
+      // fallback to selecting if we couldn't place
+      selectMovie(movie.tmdbId)
+      return
+    }
+
     selectMovie(movie.tmdbId)
   }
 
   return (
     <div
       onClick={handleClick}
+      onPointerDown={(e) => {
+        // handle immediate touch interactions on mobile devices
+        if (e.pointerType === 'touch') {
+          ignoreNextClickRef.current = true
+          handleClick(e)
+        }
+      }}
       data-movie-id={movie.tmdbId}
       className={`movie-poster relative flex-shrink-0 select-none touch-manipulation transition-all duration-150 ${
         !isEditing ? 'cursor-pointer' : 'cursor-default'

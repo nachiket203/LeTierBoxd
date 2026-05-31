@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { createShareLink, fetchShareLink, streamTierList } from './lib/api'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createShareLink, fetchShareLink, streamTierList, fetchFilmMailSurface, fetchFilmMailbox, passFilmMailForward, fetchHomePosters } from './lib/api'
 import { useTierStore } from './store/tierStore'
 import TierBoard from './components/TierBoard/TierBoard'
 import { TIME_TRAVEL_PICKS } from './lib/timeTravelPick'
@@ -87,6 +87,7 @@ const MONTH_LABELS = [
   'November',
   'December',
 ]
+const MIN_YEAR = 2011
 
 const BOARD_STORAGE_KEY = 'letierboxd.board.v1'
 const BOARD_SHARE_PARAM = 's'
@@ -99,6 +100,8 @@ const EXPORT_BUTTON_HIGHLIGHT_KEY = 'letierboxd.export-button-highlighted.v1'
 const PENDING_GENERATION_KEY = 'letierboxd.pending-generation.v1'
 const FUTURE_PICK_INDEX_KEY = 'letierboxd.future-time-pick-index.v1'
 const PILLS_PAGE_HIT_KEY = 'letierboxd.pills-page-hit.v1'
+const NEO_REWARD_SEEN_KEY = 'letierboxd.neo-reward-seen.v1'
+const FILM_MAIL_VIEWER_KEY = 'letierboxd.film-mail.viewer-key.v1'
 const STALL_TIMEOUT_MS = 30000 // consider failing if no progress for 30s
 // Health poller removed — backend is kept alive externally (cron).
 
@@ -214,6 +217,40 @@ function clearSavedPendingGeneration() {
   } catch {
     // Ignore storage errors.
   }
+}
+
+function getOrCreateFilmMailViewerKey() {
+  if (typeof window === 'undefined') return ''
+
+  try {
+    const existing = window.localStorage.getItem(FILM_MAIL_VIEWER_KEY)
+    if (existing) return existing
+
+    const generated = typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `fm-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+
+    window.localStorage.setItem(FILM_MAIL_VIEWER_KEY, generated)
+    return generated
+  } catch {
+    return `fm-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  }
+}
+
+function hashFilmMailScope(value) {
+  let hash = 2166136261
+
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index)
+    hash = Math.imul(hash, 16777619)
+  }
+
+  return (hash >>> 0).toString(36)
+}
+
+function buildFilmMailViewerKey(browserKey, viewerUser) {
+  const scope = String(viewerUser || '').trim().toLowerCase() || 'letterboxd'
+  return `${browserKey}:${hashFilmMailScope(scope)}`
 }
 
 function openExportFileDb() {
@@ -353,18 +390,97 @@ function hasBoardData(board) {
 
 // ─── Shell ────────────────────────────────────────────────────────────────────
 
-function PageShell({ children }) {
+function HomePosterBackdrop({ posters }) {
+  if (!Array.isArray(posters) || posters.length === 0) return null
+
+  const computeRows = (w, h) => {
+    const fromWidth = Math.max(1, Math.round(w / 420))
+    const fromHeight = Math.max(1, Math.floor(h / 260))
+    const next = Math.max(fromWidth, fromHeight)
+    return Math.max(1, Math.min(4, next))
+  }
+
+  const [rowsCount, setRowsCount] = useState(() => {
+    if (typeof window === 'undefined') return 3
+    return computeRows(window.innerWidth, window.innerHeight)
+  })
+
+  useEffect(() => {
+    function onResize() {
+      const next = computeRows(window.innerWidth, window.innerHeight)
+      setRowsCount(next)
+    }
+
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  const perRow = Math.max(1, Math.ceil(posters.length / rowsCount))
+
+  const buildRow = (items) => [...items, ...items]
+
+  const rows = Array.from({ length: rowsCount }).map((_, i) => {
+    const start = i * perRow
+    const items = []
+    for (let j = 0; j < perRow; j++) {
+      const idx = (start + j) % posters.length
+      items.push(posters[idx])
+    }
+    return {
+      posters: buildRow(items),
+      direction: i % 2 === 0 ? 'left' : 'right',
+      duration: `${40 + i * 6}s`,
+      offset: `${(i * 6) % 24}%`,
+      size: rowsCount >= 4 ? 'h-24 sm:h-36' : rowsCount === 1 ? 'h-40 sm:h-56' : 'h-28 sm:h-44',
+    }
+  })
+
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#050816] text-white">
-      {/* Ambient light blobs */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute left-[-8rem] top-[-8rem] h-96 w-96 rounded-full bg-emerald-500/20 blur-3xl" />
-        <div className="absolute right-[-7rem] top-24 h-80 w-80 rounded-full bg-sky-500/20 blur-3xl" />
-        <div className="absolute bottom-[-6rem] left-1/3 h-96 w-96 rounded-full bg-fuchsia-500/10 blur-3xl" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(255,255,255,0.08),_transparent_35%)]" />
-        {/* Subtle film-grain grid */}
-        <div className="absolute inset-0 bg-[linear-gradient(to_bottom,_rgba(255,255,255,0.04)_1px,transparent_1px),linear-gradient(to_right,_rgba(255,255,255,0.04)_1px,transparent_1px)] bg-[size:96px_96px] opacity-10" />
+    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="absolute inset-0 bg-[#050816]/35" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(255,255,255,0.08),_transparent_38%)]" />
+      <div className="absolute inset-0 bg-[linear-gradient(to_bottom,_rgba(5,8,22,0.06),rgba(5,8,22,0.5)_45%,rgba(5,8,22,0.84))]" />
+      <div className="absolute inset-0 bg-[linear-gradient(to_bottom,_rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(to_right,_rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:96px_96px] opacity-10" />
+
+      <div className="absolute inset-0 flex flex-col justify-center gap-3 py-3 sm:gap-6 sm:py-6">
+        {rows.map((row, rowIndex) => {
+          return (
+            <div
+              key={`home-collage-row-${rowIndex}`}
+              className={`home-collage-track ${row.direction === 'right' ? 'reverse' : ''} flex w-max items-center gap-3 sm:gap-4`}
+              style={{
+                marginTop: rowIndex === 1 ? '0.35rem' : rowIndex === 2 ? '-0.15rem' : 0,
+                paddingLeft: row.offset,
+                animationDuration: row.duration,
+              }}
+            >
+              {row.posters.map((movie, movieIndex) => (
+                <div
+                  key={`${movie.tmdbId}-${movieIndex}`}
+                  className={`relative shrink-0 overflow-hidden rounded-[1.2rem] border border-white/10 bg-slate-900/55 shadow-[0_18px_60px_rgba(0,0,0,0.35)] ${row.size} w-20 sm:w-32`}
+                >
+                  <img
+                    src={`https://image.tmdb.org/t/p/w185${movie.posterPath}`}
+                    alt={movie.title}
+                    className="h-full w-full object-cover opacity-80"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/45 via-transparent to-white/10" />
+                </div>
+              ))}
+            </div>
+          )
+        })}
       </div>
+
+      <div className="absolute inset-0 bg-slate-950/20 backdrop-blur-[2px]" />
+    </div>
+  )
+}
+
+function PageShell({ children, backgroundPosters = [] }) {
+  return (
+    <div className="relative min-h-screen overflow-x-hidden overflow-y-hidden bg-[#050816] text-white">
+      <HomePosterBackdrop posters={backgroundPosters} />
       <div className="relative">{children}</div>
     </div>
   )
@@ -374,13 +490,13 @@ function PageShell({ children }) {
 
 function Brand({ compact = false, homeButton = false, alignLeft = false, onClick }) {
   const content = (
-    <div className={`inline-flex items-center justify-center gap-3 rounded-[1.2rem] border border-white/10 bg-white/6 shadow-xl shadow-black/30 backdrop-blur ${compact ? 'px-3 py-2' : 'px-4 py-3'}`}>
+    <div className={`inline-flex items-center justify-center gap-3 rounded-[1.2rem] border border-white/20 bg-slate-950/95 shadow-xl shadow-black/60 ring-1 ring-white/10 backdrop-blur-lg ${compact ? 'px-3 py-2' : 'px-4 py-3'}`}>
       <img
         src="/lb.png"
         alt="Letterboxd logo"
-        className={compact ? 'h-14 w-14 rounded-2xl' : 'h-16 w-16 rounded-3xl sm:h-20 sm:w-20'}
+        className={compact ? 'h-12 w-12 rounded-2xl opacity-100 sm:h-14 sm:w-14' : 'h-14 w-14 rounded-3xl opacity-100 sm:h-20 sm:w-20'}
       />
-      <div className={`flex flex-col items-start leading-none text-left ${compact ? 'text-xl' : 'text-xl sm:text-2xl'}`}>
+      <div className={`flex flex-col items-start leading-none text-left ${compact ? 'text-lg sm:text-xl' : 'text-lg sm:text-2xl'}`}>
         <span className="font-bold text-orange-400">Le</span>
         <span className="mt-1 font-bold text-emerald-300">Tier</span>
         <span className="mt-1 font-bold text-sky-300">Boxd</span>
@@ -591,9 +707,11 @@ export default function App() {
   const [sourceMode, setSourceMode] = useState(() => initialSnapshot?.sourceMode || 'export')
   const [pendingGeneration, setPendingGeneration] = useState(() => savedPendingGeneration)
   const [showExportButtonHighlight, setShowExportButtonHighlight] = useState(false)
+  const [isYearMenuOpen, setIsYearMenuOpen] = useState(false)
   const [isMonthMenuOpen, setIsMonthMenuOpen] = useState(false)
   const [showTemplateSwitcher, setShowTemplateSwitcher] = useState(false)
   const exportRootRef = useRef(null)
+  const yearDropdownRef = useRef(null)
   const monthDropdownRef = useRef(null)
   const lastProgressRef = useRef(null)
   const stallTimerRef = useRef(null)
@@ -609,11 +727,30 @@ export default function App() {
   const activeLoadStartedRef = useRef(false)
   const lastFutureStateKeyRef = useRef('')
   const suppressHistoryPushRef = useRef(false)
+  const filmMailDropOpenTimerRef = useRef(null)
   const [futurePickIndex, setFuturePickIndex] = useState(0)
   const [sourceTitle, setSourceTitle] = useState(() => initialSnapshot?.sourceTitle || '')
+  const [sourceUsername, setSourceUsername] = useState(() => initialSnapshot?.sourceUsername || '')
   const [boardHeading, setBoardHeading] = useState('')
   const [shareMessage, setShareMessage] = useState('')
   const [sharePromptOpen, setSharePromptOpen] = useState(false)
+  const [filmMailSurface, setFilmMailSurface] = useState(null)
+  const [filmMailSurfaceLoading, setFilmMailSurfaceLoading] = useState(false)
+  const [filmMailError, setFilmMailError] = useState('')
+  const [filmMailPreviewOpen, setFilmMailPreviewOpen] = useState(false)
+  const [filmMailPassOpen, setFilmMailPassOpen] = useState(false)
+  const [filmMailMailboxOpen, setFilmMailMailboxOpen] = useState(false)
+  const [filmMailMailboxItems, setFilmMailMailboxItems] = useState([])
+  const [filmMailMailboxIndex, setFilmMailMailboxIndex] = useState(0)
+  const [filmMailSelectedMovie, setFilmMailSelectedMovie] = useState(null)
+  const [filmMailMessage, setFilmMailMessage] = useState('')
+  const [filmMailPassError, setFilmMailPassError] = useState('')
+  const [filmMailMailboxError, setFilmMailMailboxError] = useState('')
+  const [filmMailSubmitting, setFilmMailSubmitting] = useState(false)
+  const [filmMailDropFlashMovie, setFilmMailDropFlashMovie] = useState(null)
+  const [filmMailHiddenMovieId, setFilmMailHiddenMovieId] = useState(null)
+  const [filmMailBrowserKey] = useState(() => getOrCreateFilmMailViewerKey())
+  const [homeBackgroundPosters, setHomeBackgroundPosters] = useState([])
   const headingDirtyRef = useRef(false)
   const [pillsPageHit, setPillsPageHit] = useState(() => {
     if (typeof window === 'undefined') return false
@@ -706,6 +843,7 @@ export default function App() {
         setSourceMode(snapshot.sourceMode || 'export')
         setSelectedTemplate(snapshot.selectedTemplate || null)
         setSourceTitle(snapshot.sourceTitle || '')
+        setSourceUsername(snapshot.sourceUsername || '')
         setPendingGeneration(null)
         clearSavedPendingGeneration()
         setLoading(false)
@@ -735,6 +873,27 @@ export default function App() {
     }
   }, [sharedBoardCode])
 
+  useEffect(() => {
+    if (screen !== 'home' || sharedBoardCode) return
+
+    let cancelled = false
+
+    void (async () => {
+      try {
+        const response = await fetchHomePosters({ limit: 60 })
+        if (cancelled) return
+        setHomeBackgroundPosters(Array.isArray(response?.posters) ? response.posters : [])
+      } catch {
+        if (cancelled) return
+        setHomeBackgroundPosters([])
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [screen, sharedBoardCode])
+
   const hasMovies = unranked.length > 0 || Object.values(tierMovies).some((tier) => tier.length > 0)
   const neoRewardVisible = showNeoReward || (screen === 'tierbox' && hasMovies && pillsPageHit && !isLoading)
   const selectedMonthLabel = (() => {
@@ -751,6 +910,31 @@ export default function App() {
     }
     return loggedInYear
   })()
+  const filmMailPeriodMonth = (() => {
+    const monthIndex = Number.parseInt(String(watchedMonth), 10)
+    return Number.isInteger(monthIndex) && monthIndex >= 1 && monthIndex <= 12 ? monthIndex : 0
+  })()
+  const filmMailPeriodYear = Number.parseInt(String(loggedInYear), 10) || new Date().getFullYear()
+  const yearOptions = useMemo(() => {
+    const currentYear = new Date().getFullYear()
+    const years = []
+    for (let year = currentYear; year >= MIN_YEAR; year -= 1) {
+      years.push(year)
+    }
+    return years
+  }, [])
+  const filmMailViewerUser = sourceUsername || getSourceDisplayName()
+  const filmMailCurrentRecommendation = filmMailSurface?.currentRecommendation || null
+  const filmMailPreviewFallbackRecommendation = filmMailSurface?.fallbackRecommendation || null
+  const filmMailViewerKey = useMemo(
+    () => buildFilmMailViewerKey(filmMailBrowserKey, filmMailViewerUser),
+    [filmMailBrowserKey, filmMailViewerUser]
+  )
+  const filmMailReplacementMatchesCurrentSlot = Boolean(
+    filmMailCurrentRecommendation &&
+    filmMailCurrentRecommendation.periodYear === filmMailPeriodYear &&
+    filmMailCurrentRecommendation.periodMonth === filmMailPeriodMonth
+  )
   const derivedBoardHeading = getExportHeading()
   const isFutureSelection = (() => {
     if (sourceMode !== 'export') return false
@@ -776,6 +960,43 @@ export default function App() {
       setBoardHeading(derivedBoardHeading)
     }
   }, [derivedBoardHeading])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || screen === 'home' || !filmMailViewerKey || !filmMailViewerUser) {
+      return
+    }
+
+    let cancelled = false
+
+    setFilmMailSurfaceLoading(true)
+    setFilmMailError('')
+
+    void (async () => {
+      try {
+        const response = await fetchFilmMailSurface({
+          viewerUser: filmMailViewerUser,
+          periodYear: filmMailPeriodYear,
+          periodMonth: filmMailPeriodMonth,
+          viewerKey: filmMailViewerKey,
+        })
+
+        if (cancelled) return
+        setFilmMailSurface(response)
+      } catch (error) {
+        if (cancelled) return
+        setFilmMailSurface(null)
+        setFilmMailError(error instanceof Error ? error.message : 'Could not load Film Mail.')
+      } finally {
+        if (!cancelled) {
+          setFilmMailSurfaceLoading(false)
+        }
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [screen, filmMailViewerKey, filmMailViewerUser, filmMailPeriodYear, filmMailPeriodMonth])
 
   useEffect(() => {
     if (!isFutureSelection || isLoading || hasMovies || screen !== 'tierbox') {
@@ -823,6 +1044,20 @@ export default function App() {
   }, [isMonthMenuOpen])
 
   useEffect(() => {
+    if (!isYearMenuOpen) return
+
+    const onPointerDown = (event) => {
+      if (!yearDropdownRef.current) return
+      if (!yearDropdownRef.current.contains(event.target)) {
+        setIsYearMenuOpen(false)
+      }
+    }
+
+    window.addEventListener('mousedown', onPointerDown)
+    return () => window.removeEventListener('mousedown', onPointerDown)
+  }, [isYearMenuOpen])
+
+  useEffect(() => {
     const isPillsState = screen === 'tierbox' && !isLoading && !hasMovies && !isFutureSelection
     if (!isPillsState) return
 
@@ -838,10 +1073,20 @@ export default function App() {
     const shouldShowNeoReward = screen === 'tierbox' && hasMovies && pillsPageHit && !isLoading
     if (!shouldShowNeoReward) return
 
+    try {
+      if (window.localStorage.getItem(NEO_REWARD_SEEN_KEY) === '1') {
+        setPillsPageHit(false)
+        return
+      }
+    } catch {
+      // ignore localStorage read failures
+    }
+
     setShowNeoReward(true)
     setPillsPageHit(false)
     try {
       window.localStorage.removeItem(PILLS_PAGE_HIT_KEY)
+      window.localStorage.setItem(NEO_REWARD_SEEN_KEY, '1')
     } catch {
       // ignore localStorage write failures
     }
@@ -934,6 +1179,17 @@ export default function App() {
     if (isLoading) {
       setLoading(false)
     }
+    setFilmMailSurface(null)
+    setFilmMailError('')
+    setFilmMailPreviewOpen(false)
+    setFilmMailPassOpen(false)
+    setFilmMailMailboxOpen(false)
+    setFilmMailMailboxItems([])
+    setFilmMailMailboxIndex(0)
+    setFilmMailSelectedMovie(null)
+    setFilmMailMessage('')
+    setFilmMailPassError('')
+    setFilmMailMailboxError('')
     if (pendingGeneration) {
       setPendingGeneration(null)
     }
@@ -965,9 +1221,10 @@ export default function App() {
       loggedInYear,
       watchedMonth,
       listUrl,
+      sourceUsername,
       board: boardSnapshot,
     })
-  }, [screen, selectedTemplate, sourceMode, loggedInYear, watchedMonth, listUrl, tierList, tierMovies, unranked, isEditing, selectedMovieId])
+  }, [screen, selectedTemplate, sourceMode, loggedInYear, watchedMonth, listUrl, sourceUsername, tierList, tierMovies, unranked, isEditing, selectedMovieId])
 
   function stopActiveLoad() {
     if (loadAbortRef.current) {
@@ -987,6 +1244,20 @@ export default function App() {
     stopActiveLoad()
     resetBoard()
     headingDirtyRef.current = false
+    setFilmMailSurface(null)
+    setFilmMailError('')
+    setFilmMailPreviewOpen(false)
+    setFilmMailPassOpen(false)
+    setFilmMailMailboxOpen(false)
+    setFilmMailMailboxItems([])
+    setFilmMailMailboxIndex(0)
+    setFilmMailSelectedMovie(null)
+    setFilmMailMessage('')
+    setFilmMailPassError('')
+    setFilmMailMailboxError('')
+    setFilmMailPreviewOpen(true)
+    setFilmMailSurfaceLoading(true)
+    setSourceUsername('')
     setLoading(true)
     setError(null)
     setSelectedTemplate(null)
@@ -1023,6 +1294,9 @@ export default function App() {
           signal: controller.signal,
           onMeta: (meta) => {
             lastProgressRef.current = Date.now()
+            if (meta?.username) {
+              setSourceUsername(meta.username)
+            }
             if (meta?.source_title) {
               setSourceTitle(meta.source_title)
             }
@@ -1119,6 +1393,18 @@ export default function App() {
     stopActiveLoad()
     setLoading(false)
     setError(null)
+    setFilmMailSurface(null)
+    setFilmMailError('')
+    setFilmMailPreviewOpen(false)
+    setFilmMailPassOpen(false)
+    setFilmMailMailboxOpen(false)
+    setFilmMailMailboxItems([])
+    setFilmMailMailboxIndex(0)
+    setFilmMailSelectedMovie(null)
+    setFilmMailMessage('')
+    setFilmMailPassError('')
+    setFilmMailMailboxError('')
+    setFilmMailSurfaceLoading(false)
     // Clear board state first so the persistence effect does not immediately
     // re-save stale tier data while navigating home.
     resetBoard()
@@ -1128,6 +1414,7 @@ export default function App() {
     setShowCustomEditor(false)
     setCustomTierDraft(CUSTOM_TEMPLATE?.tiers || [])
     setSourceTitle('')
+    setSourceUsername('')
     setLoggedInYear(String(new Date().getFullYear()))
     setWatchedMonth('')
     setListUrl('')
@@ -1199,6 +1486,7 @@ export default function App() {
       watchedMonth,
       listUrl,
       sourceTitle,
+      sourceUsername,
       board: {
         tierList,
         tierMovies,
@@ -1413,6 +1701,167 @@ export default function App() {
     }
   }
 
+  function openFilmMailPassForward() {
+    setFilmMailPassError('')
+    setFilmMailPreviewOpen(false)
+    try {
+      // If there's a selected movie in the tier store (mobile tap), prefill the mail dialog
+      // eslint-disable-next-line global-require
+      const { selectedMovieId, tierMovies, unranked } = require('./store/tierStore').useTierStore.getState()
+      if (!filmMailSelectedMovie && selectedMovieId) {
+        let movie = null
+        for (const t of Object.keys(tierMovies || {})) {
+          const found = (tierMovies[t] || []).find(m => m.tmdbId === selectedMovieId)
+          if (found) { movie = found; break }
+        }
+        if (!movie) {
+          const found = (unranked || []).find(m => m.tmdbId === selectedMovieId)
+          if (found) movie = found
+        }
+        if (movie) setFilmMailSelectedMovie(movie)
+      }
+    } catch {}
+
+    setFilmMailPassOpen(true)
+  }
+
+  function openFilmMailPreview() {
+    setFilmMailPassError('')
+    setFilmMailPreviewOpen(true)
+  }
+
+  function closeFilmMailPreview() {
+    setFilmMailPreviewOpen(false)
+  }
+
+  function closeFilmMailPassForward() {
+    setFilmMailPassOpen(false)
+    setFilmMailPassError('')
+    setFilmMailDropFlashMovie(null)
+    setFilmMailHiddenMovieId(null)
+    if (filmMailDropOpenTimerRef.current) {
+      window.clearTimeout(filmMailDropOpenTimerRef.current)
+      filmMailDropOpenTimerRef.current = null
+    }
+  }
+
+  function handleFilmMailMovieDrop(movie) {
+    setFilmMailSelectedMovie(movie)
+    setFilmMailPassError('')
+    setFilmMailPreviewOpen(false)
+
+    if (filmMailDropOpenTimerRef.current) {
+      window.clearTimeout(filmMailDropOpenTimerRef.current)
+      filmMailDropOpenTimerRef.current = null
+    }
+
+    setFilmMailPassOpen(false)
+    setFilmMailDropFlashMovie(movie)
+    setFilmMailHiddenMovieId(movie?.tmdbId ?? null)
+    filmMailDropOpenTimerRef.current = window.setTimeout(() => {
+      setFilmMailDropFlashMovie(null)
+      setFilmMailPassOpen(true)
+      filmMailDropOpenTimerRef.current = null
+    }, 520)
+  }
+
+  useEffect(() => () => {
+    if (filmMailDropOpenTimerRef.current) {
+      window.clearTimeout(filmMailDropOpenTimerRef.current)
+      filmMailDropOpenTimerRef.current = null
+    }
+  }, [])
+
+  function handleClearFilmMailMovie() {
+    setFilmMailSelectedMovie(null)
+    setFilmMailPassError('')
+  }
+
+  async function handleFilmMailSubmit() {
+    if (!filmMailSelectedMovie) return
+    if (!filmMailMessage.trim()) {
+      setFilmMailPassError('Add a short note before sending it forward.')
+      return
+    }
+
+    setFilmMailSubmitting(true)
+    setFilmMailPassError('')
+
+    try {
+      await passFilmMailForward({
+        sender_user: filmMailViewerUser,
+        period_year: filmMailPeriodYear,
+        period_month: filmMailPeriodMonth,
+        movie_tmdb_id: filmMailSelectedMovie.tmdbId,
+        message: filmMailMessage.trim().slice(0, 120),
+        viewer_key: filmMailViewerKey,
+      })
+
+      closeFilmMailPassForward()
+      setFilmMailMessage('')
+      setFilmMailSelectedMovie(null)
+      setFilmMailPreviewOpen(false)
+
+      const [surfaceResponse, mailboxResponse] = await Promise.all([
+        fetchFilmMailSurface({
+          viewerUser: filmMailViewerUser,
+          periodYear: filmMailPeriodYear,
+          periodMonth: filmMailPeriodMonth,
+          viewerKey: filmMailViewerKey,
+        }).catch(() => null),
+        fetchFilmMailbox({ limit: 20, offset: 0 }).catch(() => null),
+      ])
+
+      if (surfaceResponse) {
+        setFilmMailSurface(surfaceResponse)
+      }
+
+      if (mailboxResponse) {
+        setFilmMailMailboxItems(mailboxResponse.items || [])
+        setFilmMailMailboxIndex(0)
+      }
+    } catch (error) {
+      setFilmMailPassError(error instanceof Error ? error.message : 'Could not send Film Mail.')
+    } finally {
+      setFilmMailSubmitting(false)
+    }
+  }
+
+  async function openFilmMailbox() {
+    setFilmMailMailboxError('')
+
+    try {
+      const response = await fetchFilmMailbox({ limit: 20, offset: 0 })
+      setFilmMailMailboxItems(response.items || [])
+      setFilmMailMailboxIndex(0)
+      setFilmMailMailboxOpen(true)
+    } catch (error) {
+      setFilmMailMailboxItems([])
+      setFilmMailMailboxIndex(0)
+      setFilmMailMailboxError(error instanceof Error ? error.message : 'Could not open the mailbox.')
+      setFilmMailMailboxOpen(true)
+    }
+  }
+
+  function closeFilmMailbox() {
+    setFilmMailMailboxOpen(false)
+    setFilmMailMailboxError('')
+  }
+
+  function handleMailboxNext() {
+    setFilmMailMailboxIndex((current) => {
+      if (!filmMailMailboxItems.length) return 0
+      return (current + 1) % filmMailMailboxItems.length
+    })
+  }
+
+  function handleMailboxPrev() {
+    setFilmMailMailboxIndex((current) => {
+      if (!filmMailMailboxItems.length) return 0
+      return (current - 1 + filmMailMailboxItems.length) % filmMailMailboxItems.length
+    })
+  }
+
   async function handleExportFileChange(file) {
     setExportFile(file)
     setError(null)
@@ -1571,13 +2020,17 @@ export default function App() {
                   setPillsPageHit(false)
                   try {
                     window.localStorage.removeItem(PILLS_PAGE_HIT_KEY)
+                    window.localStorage.setItem(NEO_REWARD_SEEN_KEY, '1')
                   } catch {
                     // ignore localStorage write failures
                   }
                 }}
-                className="mx-auto block w-full max-w-5xl rounded-[2rem] border border-white/10 bg-slate-950/70 p-4 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur"
+                className="relative mx-auto block w-full max-w-5xl rounded-[2rem] border border-white/10 bg-slate-950/70 p-4 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur"
                 aria-label="Dismiss celebration"
               >
+                <span className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-slate-950/90 text-lg font-semibold text-white/80 shadow-lg shadow-black/20">
+                  ×
+                </span>
                 <p className="mb-3 text-center text-base font-extrabold tracking-[0.08em] text-amber-300 sm:text-lg">
                   WELL WELL WELL, IF IT AIN&apos;T THE
                 </p>
@@ -1669,6 +2122,35 @@ export default function App() {
                   shareMessage={shareMessage}
                   sharePromptOpen={sharePromptOpen}
                   onSharePromptChoice={handleSharePromptChoice}
+                  filmMailSurface={filmMailSurface}
+                  filmMailLoading={filmMailSurfaceLoading}
+                  filmMailError={filmMailError}
+                  filmMailPassError={filmMailPassError}
+                  filmMailMailboxError={filmMailMailboxError}
+                  filmMailDropFlashMovie={filmMailDropFlashMovie}
+                  onOpenPreview={openFilmMailPreview}
+                  onOpenPassForward={openFilmMailPassForward}
+                  onOpenMailbox={openFilmMailbox}
+                  filmMailPreviewOpen={filmMailPreviewOpen}
+                  onClosePreview={closeFilmMailPreview}
+                  filmMailPassOpen={filmMailPassOpen}
+                  filmMailMailboxOpen={filmMailMailboxOpen}
+                  filmMailMailboxItems={filmMailMailboxItems}
+                  filmMailMailboxIndex={filmMailMailboxIndex}
+                  onMailboxNext={handleMailboxNext}
+                  onMailboxPrev={handleMailboxPrev}
+                  filmMailSelectedMovie={filmMailSelectedMovie}
+                  filmMailMessage={filmMailMessage}
+                  onFilmMailMessageChange={setFilmMailMessage}
+                  onFilmMailMovieDrop={handleFilmMailMovieDrop}
+                  onFilmMailSubmit={handleFilmMailSubmit}
+                  onClosePassForward={closeFilmMailPassForward}
+                  onCloseMailbox={closeFilmMailbox}
+                  onClearFilmMailMovie={handleClearFilmMailMovie}
+                  filmMailSubmitting={filmMailSubmitting}
+                  replacementMatchesCurrentSlot={filmMailReplacementMatchesCurrentSlot}
+                  filmMailPreviewFallbackRecommendation={filmMailPreviewFallbackRecommendation}
+                  filmMailHiddenMovieId={filmMailHiddenMovieId}
                   onSwitchTemplates={() => setShowTemplateSwitcher((current) => !current)}
                 />
               </div>
@@ -1790,11 +2272,11 @@ export default function App() {
   // ─── Home screen ──────────────────────────────────────────────────────────
 
   return (
-    <PageShell>
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
+    <PageShell backgroundPosters={homeBackgroundPosters}>
+      <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-10 lg:px-8">
 
         {/* Brand */}
-        <header className="mb-8 text-center sm:mb-10">
+        <header className="mb-4 text-center sm:mb-10">
           <Brand />
           <p className="mt-4 text-sm font-medium tracking-widest text-slate-500 uppercase">
             {/* Your watchlist. Your verdicts. Your Tierbox. */}
@@ -1802,49 +2284,49 @@ export default function App() {
         </header>
 
         {/* Main card */}
-        <section className="overflow-hidden rounded-[2rem] border border-white/10 bg-slate-950/75 shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur">
+        <section className="overflow-hidden rounded-[1.35rem] border border-white/10 bg-slate-950/82 shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur sm:rounded-[2rem]">
           <div className="grid gap-0 lg:grid-cols-[1.1fr_0.9fr]">
 
             {/* Left — hero copy */}
-            <div className="border-b border-white/8 p-6 sm:p-8 lg:border-b-0 lg:border-r">
-              <h1 className="mt-4 max-w-lg text-4xl font-semibold leading-[1.1] tracking-tight text-white sm:text-5xl">
+            <div className="min-w-0 border-b border-white/8 p-4 sm:p-8 lg:border-b-0 lg:border-r">
+              <h1 className="mt-1 max-w-[12ch] text-[1.72rem] font-semibold leading-[1.02] tracking-tight text-white sm:mt-4 sm:max-w-lg sm:text-5xl sm:leading-[1.1]">
                 Every film you watched,{' '}
                 <span className="text-amber-300">ranked the way it deserves.</span>
               </h1>
-              <p className="mt-5 max-w-lg text-base leading-7 text-slate-300 sm:text-lg">
+              <p className="mt-3 max-w-lg text-[13px] leading-5 text-slate-300 sm:mt-5 sm:text-lg sm:leading-7">
                 Upload your Letterboxd export or drop in a public list link. Pick a template, drag your posters into place, and share the discourse.
               </p>
 
-              <div className="mt-6 rounded-2xl border border-sky-400/20 bg-sky-400/8 px-4 py-3 text-sm leading-6 text-sky-200/80">
+              <div className="mt-4 rounded-2xl border border-sky-400/20 bg-sky-400/8 px-3 py-3 text-[12px] leading-5 text-sky-200/80 sm:mt-6 sm:px-4 sm:text-sm sm:leading-6">
                 <span className="font-semibold text-sky-300">Best route —</span>{' '}
                 Letterboxd’s app can be flaky when you try to export. Use the browser download button on the right, sign in there, and grab the file directly. That is the most reliable path.
               </div>
             </div>
 
             {/* Right — form */}
-            <div className="relative p-5 sm:p-6">
+            <div className="relative min-w-0 p-4 sm:p-6">
               <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/40 to-transparent" />
 
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
 
                 {/* Source toggle */}
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-2 sm:grid-cols-2 sm:gap-3">
                   <button
                     type="button"
                     onClick={() => { setSourceMode('export'); setError(null) }}
-                    className={`group rounded-[1.35rem] border px-4 py-4 text-left transition-all ${
+                    className={`group rounded-[1.25rem] border px-3 py-3 text-left transition-all sm:px-4 sm:py-4 ${
                       sourceMode === 'export'
                         ? 'border-amber-300/70 bg-amber-300/10 shadow-[0_0_0_1px_rgba(251,191,36,0.08)]'
                         : 'border-white/10 bg-black/15 hover:border-white/20 hover:bg-white/5'
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-400/10 text-lg transition group-hover:bg-amber-400/18">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-amber-400/10 text-base transition group-hover:bg-amber-400/18 sm:h-10 sm:w-10 sm:text-lg">
                         📦
                       </div>
                       <div>
-                        <div className="text-sm font-semibold text-white">My export</div>
-                        <p className="mt-0.5 text-xs leading-5 text-slate-400">Upload your Letterboxd ZIP</p>
+                        <div className="text-[13px] font-semibold text-white sm:text-sm">My export</div>
+                        <p className="mt-0.5 text-[11px] leading-4 text-slate-400 sm:text-xs sm:leading-5">Upload your Letterboxd ZIP</p>
                       </div>
                     </div>
                   </button>
@@ -1852,19 +2334,19 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => { setSourceMode('list'); setError(null) }}
-                    className={`group rounded-[1.35rem] border px-4 py-4 text-left transition-all ${
+                    className={`group rounded-[1.25rem] border px-3 py-3 text-left transition-all sm:px-4 sm:py-4 ${
                       sourceMode === 'list'
                         ? 'border-amber-300/70 bg-amber-300/10 shadow-[0_0_0_1px_rgba(251,191,36,0.08)]'
                         : 'border-white/10 bg-black/15 hover:border-white/20 hover:bg-white/5'
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-sky-400/10 text-lg transition group-hover:bg-sky-400/18">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-sky-400/10 text-base transition group-hover:bg-sky-400/18 sm:h-10 sm:w-10 sm:text-lg">
                         🔗
                       </div>
                       <div>
-                        <div className="text-sm font-semibold text-white">A list link</div>
-                        <p className="mt-0.5 text-xs leading-5 text-slate-400">Paste any public Letterboxd list</p>
+                        <div className="text-[13px] font-semibold text-white sm:text-sm">A list link</div>
+                        <p className="mt-0.5 text-[11px] leading-4 text-slate-400 sm:text-xs sm:leading-5">Paste any public Letterboxd list</p>
                       </div>
                     </div>
                   </button>
@@ -1911,7 +2393,7 @@ export default function App() {
                         target="_blank"
                         rel="noreferrer"
                         title="Dont worry, its from the official source"
-                        className="relative z-10 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-white/12 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition hover:border-amber-300/40 hover:bg-white/10"
+                        className="relative z-10 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-white/12 bg-white/5 px-4 py-3 text-[13px] font-semibold text-white transition hover:border-amber-300/40 hover:bg-white/10 sm:min-h-12 sm:px-5 sm:text-sm"
                       >
                         <span>↓</span> Download your Letterboxd export
                       </a>
@@ -1926,16 +2408,16 @@ export default function App() {
                           void handleExportFileChange(event.target.files?.[0] ?? null)
                         }}
                       />
-                      <div className="rounded-[1.4rem] border border-dashed border-white/15 bg-black/20 px-4 py-4 transition hover:border-amber-300/40 hover:bg-white/5">
-                        <div className="flex items-center gap-4">
-                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-400/10 text-xl">
+                      <div className="rounded-[1.4rem] border border-dashed border-white/15 bg-black/20 px-3 py-3 transition hover:border-amber-300/40 hover:bg-white/5 sm:px-4 sm:py-4">
+                        <div className="flex items-center gap-3 sm:gap-4">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-400/10 text-lg sm:h-12 sm:w-12 sm:text-xl">
                             📦
                           </div>
                           <div className="min-w-0">
-                            <div className={`truncate text-sm font-semibold ${exportFile ? 'text-white' : 'text-slate-400'}`}>
+                            <div className={`truncate text-[13px] font-semibold ${exportFile ? 'text-white' : 'text-slate-400'} sm:text-sm`}>
                               {exportFile ? exportFile.name : 'Tap to choose your export file'}
                             </div>
-                            <div className="mt-1 text-xs uppercase tracking-[0.28em] text-slate-500">
+                            <div className="mt-1 text-[10px] uppercase tracking-[0.24em] text-slate-500 sm:text-xs sm:tracking-[0.28em]">
                               ZIP · CSV · XLSX accepted
                             </div>
                           </div>
@@ -1945,29 +2427,57 @@ export default function App() {
 
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
-                        <label className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-400">
+                        <label className="text-[10px] font-semibold uppercase tracking-[0.24em] text-slate-400 sm:text-xs">
                           Year I watched
                         </label>
-                        <input
-                          className="min-h-12 w-full rounded-2xl border border-white/12 bg-white/5 px-4 py-3 text-base text-white placeholder:text-slate-500 outline-none transition focus:border-amber-400/60 focus:ring-2 focus:ring-amber-400/20"
-                          placeholder={String(new Date().getFullYear())}
-                          inputMode="numeric"
-                          pattern="[0-9]*"
-                          value={loggedInYear}
-                          onChange={(event) => setLoggedInYear(event.target.value)}
-                          required
-                        />
+                        <div className="relative" ref={yearDropdownRef}>
+                          <button
+                            type="button"
+                            onClick={() => setIsYearMenuOpen((open) => !open)}
+                            className="min-h-12 w-full rounded-2xl border border-white/12 bg-gradient-to-b from-white/8 to-white/4 px-3 py-3 text-left text-sm font-medium text-white outline-none transition hover:border-amber-300/50 focus:border-amber-400/60 focus:ring-2 focus:ring-amber-400/20 sm:px-4 sm:text-base"
+                            aria-haspopup="listbox"
+                            aria-expanded={isYearMenuOpen}
+                          >
+                            <span>{loggedInYear}</span>
+                            <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-slate-400">
+                              <svg width="14" height="14" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className={`transition-transform ${isYearMenuOpen ? 'rotate-180' : ''}`}>
+                                <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
+                              </svg>
+                            </span>
+                          </button>
+
+                          {isYearMenuOpen && (
+                            <div className="absolute bottom-full z-30 mb-2 max-h-64 w-full overflow-y-auto rounded-2xl border border-white/15 bg-[#090f23] shadow-xl shadow-black/40" role="listbox" aria-label="Year I watched">
+                              {yearOptions.map((year) => {
+                                const value = String(year)
+                                return (
+                                  <button
+                                    key={value}
+                                    type="button"
+                                    onClick={() => {
+                                      setLoggedInYear(value)
+                                      setIsYearMenuOpen(false)
+                                    }}
+                                    className={`w-full px-4 py-2.5 text-left text-sm transition ${loggedInYear === value ? 'bg-amber-300/20 text-amber-200' : 'text-slate-200 hover:bg-white/10'}`}
+                                  >
+                                    {year}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          )}
+                        </div>
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-400">
+                        <label className="text-[10px] font-semibold uppercase tracking-[0.24em] text-slate-400 sm:text-xs">
                           Logged month
                         </label>
                         <div className="relative" ref={monthDropdownRef}>
                           <button
                             type="button"
                             onClick={() => setIsMonthMenuOpen((open) => !open)}
-                            className="min-h-12 w-full rounded-2xl border border-white/12 bg-gradient-to-b from-white/8 to-white/4 px-4 py-3 text-left text-base font-medium text-white outline-none transition hover:border-amber-300/50 focus:border-amber-400/60 focus:ring-2 focus:ring-amber-400/20"
+                            className="min-h-12 w-full rounded-2xl border border-white/12 bg-gradient-to-b from-white/8 to-white/4 px-3 py-3 text-left text-sm font-medium text-white outline-none transition hover:border-amber-300/50 focus:border-amber-400/60 focus:ring-2 focus:ring-amber-400/20 sm:px-4 sm:text-base"
                             aria-haspopup="listbox"
                             aria-expanded={isMonthMenuOpen}
                           >
@@ -2016,7 +2526,7 @@ export default function App() {
                     <button
                       type="submit"
                       disabled={isLoading}
-                      className="min-h-14 w-full rounded-2xl bg-amber-400 px-5 py-4 text-lg font-semibold text-slate-900 transition hover:bg-amber-300 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                      className="min-h-14 w-full rounded-2xl bg-amber-400 px-4 py-3 text-base font-semibold text-slate-900 transition hover:bg-amber-300 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:px-5 sm:py-4 sm:text-lg"
                     >
                       {isLoading ? 'Building your Tierbox…' : 'Build My Tierbox →'}
                     </button>
@@ -2042,7 +2552,7 @@ export default function App() {
                     <button
                       type="submit"
                       disabled={isLoading}
-                      className="min-h-14 w-full rounded-2xl bg-amber-400 px-5 py-4 text-lg font-semibold text-slate-900 transition hover:bg-amber-300 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                      className="min-h-14 w-full rounded-2xl bg-amber-400 px-4 py-3 text-base font-semibold text-slate-900 transition hover:bg-amber-300 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:px-5 sm:py-4 sm:text-lg"
                     >
                       {isLoading ? 'Building your Tierbox…' : 'Build My Tierbox →'}
                     </button>

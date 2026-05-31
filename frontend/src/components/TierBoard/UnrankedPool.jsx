@@ -6,25 +6,27 @@ import MoviePoster from './MoviePoster'
 import { useTierStore } from '../../store/tierStore'
 import { useMobile } from '../../hooks/useMobile'
 
-function SortablePoster({ movie, disabled }) {
+function SortablePoster({ movie, disabled, hiddenMovieId }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: movie.tmdbId, disabled })
+  const isHidden = hiddenMovieId === movie.tmdbId
 
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
-    opacity: 1,
+    opacity: isHidden ? 0 : 1,
+    scale: isHidden ? 0.82 : 1,
     zIndex: isDragging ? 20 : 1,
   }
 
   return (
-    <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
+    <div ref={setNodeRef} style={style} className={isHidden ? 'pointer-events-none' : ''} {...attributes} {...listeners}>
       <MoviePoster movie={movie} />
     </div>
   )
 }
 
-export default function UnrankedPool({ movies }) {
+export default function UnrankedPool({ movies, hiddenMovieId }) {
   const { setNodeRef } = useDroppable({ id: 'unranked' })
   const { selectedMovieId, isEditing, isLoading } = useTierStore()
   const isMobile = useMobile()
@@ -53,7 +55,7 @@ export default function UnrankedPool({ movies }) {
                 />
               ))
             : movies.map((movie) => (
-                <SortablePoster key={movie.tmdbId} movie={movie} disabled={isEditing} />
+                <SortablePoster key={movie.tmdbId} movie={movie} disabled={isEditing} hiddenMovieId={hiddenMovieId} />
               ))}
         </div>
       </SortableContext>

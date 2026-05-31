@@ -11,9 +11,10 @@ const PRESET_COLORS = [
   '#3b82f6','#8b5cf6','#ec4899','#6b7280','#ffffff',
 ]
 
-function SortablePoster({ movie, disabled }) {
+function SortablePoster({ movie, disabled, hiddenMovieId }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: movie.tmdbId, disabled })
+  const isHidden = hiddenMovieId === movie.tmdbId
 
   return (
     <div
@@ -21,8 +22,10 @@ function SortablePoster({ movie, disabled }) {
       style={{
         transform: CSS.Transform.toString(transform),
         transition,
-        opacity: isDragging ? 0.3 : 1,
+        opacity: isHidden ? 0 : (isDragging ? 0.3 : 1),
+        scale: isHidden ? 0.82 : 1,
       }}
+      className={isHidden ? 'pointer-events-none' : ''}
       {...attributes}
       {...listeners}
     >
@@ -63,11 +66,12 @@ function ColorPicker({ tierId, currentColor, onClose }) {
   )
 }
 
-export default function TierRow({ tier }) {
+export default function TierRow({ tier, hiddenMovieId }) {
   const {
     tierMovies,
     selectedMovieId,
     placeSelected,
+    placeSelectedAt,
     renameTier,
     removeTier,
     isEditing,
@@ -113,8 +117,24 @@ export default function TierRow({ tier }) {
     else setLabelValue(tier.label)
   }
 
-  function handleRowClick() {
-    if (!isEditing && isMobile && selectedMovieId) placeSelected(tier.id)
+  function handleRowClick(e) {
+    if (!isEditing && isMobile && selectedMovieId) {
+      try {
+        const el = e.target && e.target.closest && e.target.closest('[data-movie-id]')
+        if (el) {
+          const idAttr = el.getAttribute('data-movie-id')
+          const beforeId = idAttr ? Number(idAttr) : null
+          // ensure the target movie is inside this tier
+          const idx = movies.findIndex(m => m.tmdbId === beforeId)
+          if (idx >= 0) {
+            placeSelectedAt(tier.id, beforeId)
+            return
+          }
+        }
+      } catch {}
+
+      placeSelected(tier.id)
+    }
   }
 
   return (
@@ -194,7 +214,7 @@ export default function TierRow({ tier }) {
           className={`flex min-h-[72px] flex-1 flex-row flex-nowrap gap-2 overflow-x-auto overflow-y-hidden p-2 sm:flex-wrap sm:overflow-x-visible ${isOver ? 'bg-white/5' : ''}`}
         >
           {movies.map(movie => (
-            <SortablePoster key={movie.tmdbId} movie={movie} disabled={isEditing} />
+            <SortablePoster key={movie.tmdbId} movie={movie} disabled={isEditing} hiddenMovieId={hiddenMovieId} />
           ))}
         </div>
       </SortableContext>

@@ -180,6 +180,53 @@ export const useTierStore = create((set) => ({
       }
     }),
 
+  // Place the selected movie into `toId` before the movie with tmdbId `beforeMovieId`.
+  // If `beforeMovieId` is not found, append to the end.
+  placeSelectedAt: (toId, beforeMovieId) =>
+    set((state) => {
+      const { selectedMovieId, tierMovies, unranked, tierList } = state
+      if (!selectedMovieId) return state
+
+      let from = null
+      if (unranked.find(m => m.tmdbId === selectedMovieId)) {
+        from = 'unranked'
+      } else {
+        for (const t of tierList) {
+          if (tierMovies[t.id]?.find(m => m.tmdbId === selectedMovieId)) {
+            from = t.id
+            break
+          }
+        }
+      }
+
+      if (!from || from === toId) return { ...state, selectedMovieId: null }
+
+      const fromList = getList(state, from)
+      const movie = fromList.find(m => m.tmdbId === selectedMovieId)
+      const newFrom = fromList.filter(m => m.tmdbId !== selectedMovieId)
+      const toList = [...getList(state, toId)]
+
+      // find the index to insert before
+      const beforeIndex = beforeMovieId ? toList.findIndex(m => m.tmdbId === beforeMovieId) : -1
+      const insertAt = beforeIndex >= 0 ? beforeIndex : toList.length
+
+      toList.splice(insertAt, 0, movie)
+
+      return {
+        ...state,
+        unranked:
+          from === 'unranked' ? newFrom
+          : toId === 'unranked' ? toList
+          : state.unranked,
+        tierMovies: {
+          ...state.tierMovies,
+          ...(from !== 'unranked' ? { [from]: newFrom } : {}),
+          ...(toId !== 'unranked' ? { [toId]: toList } : {}),
+        },
+        selectedMovieId: null,
+      }
+    }),
+
   moveMovie: (movieId, from, to, toIndex) =>
     set((state) => {
       const fromList = [...getList(state, from)]

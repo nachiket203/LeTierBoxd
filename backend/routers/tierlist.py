@@ -9,9 +9,12 @@ from pathlib import Path
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, Form, Request
 from fastapi.responses import StreamingResponse
+from fastapi import Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from database import get_db
+from models.movie import Movie
 from models.share_link import ShareLink
 from services.letterboxd import (
     parse_uploaded_letterboxd_export,
@@ -71,6 +74,33 @@ async def create_share_link(request: Request, db: Session = Depends(get_db)):
             db.rollback()
 
     raise HTTPException(status_code=500, detail="Could not generate a unique share code.")
+
+
+@router.get("/home-posters")
+def get_home_posters(
+    limit: int = Query(60, ge=12, le=120),
+    db: Session = Depends(get_db),
+):
+    posters = (
+        db.query(Movie.tmdb_id, Movie.title, Movie.poster_path, Movie.release_year)
+        .filter(Movie.poster_path.isnot(None))
+        .filter(Movie.poster_path != "")
+        .order_by(func.random())
+        .limit(limit)
+        .all()
+    )
+
+    return {
+        "posters": [
+            {
+                "tmdbId": movie.tmdb_id,
+                "title": movie.title,
+                "posterPath": movie.poster_path,
+                "year": movie.release_year,
+            }
+            for movie in posters
+        ]
+    }
 
 
 @router.get("/share-links/{code}")

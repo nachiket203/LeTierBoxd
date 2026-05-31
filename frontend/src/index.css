@@ -1,1 +1,90 @@
 @import "tailwindcss";
+
+html,
+body,
+#root {
+	overflow-x: hidden;
+}
+
+@keyframes home-collage-left {
+	from {
+		transform: translate3d(0, 0, 0);
+	}
+
+	to {
+		transform: translate3d(-50%, 0, 0);
+	}
+}
+
+@keyframes home-collage-right {
+	from {
+		transform: translate3d(-50%, 0, 0);
+	}
+
+	to {
+		transform: translate3d(0, 0, 0);
+	}
+}
+
+.home-collage-track {
+	animation: home-collage-left 40s linear infinite;
+	will-change: transform;
+}
+
+.home-collage-track.reverse {
+	animation-name: home-collage-right;
+}
+
+@keyframes film-mail-preview-pop {
+	0% {
+		opacity: 0;
+		transform: translateY(24px) scale(0.92);
+	}
+
+	60% {
+		opacity: 1;
+		transform: translateY(-8px) scale(1.03);
+	}
+
+	82% {
+		transform: translateY(2px) scale(0.99);
+	}
+
+	100% {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+
+.film-mail-preview-pop {
+	animation: film-mail-preview-pop 420ms ease-out;
+}
+
+@keyframes film-mail-drop-squeeze {
+	0% {
+		opacity: 0;
+		transform: translateY(-8px) scale(1);
+		filter: saturate(1.05);
+	}
+
+	40% {
+		opacity: 1;
+		transform: translateY(-1px) scale(1.12, 0.9);
+	}
+
+	68% {
+		opacity: 1;
+		transform: translateY(0) scale(0.92, 1.08);
+	}
+
+	100% {
+		opacity: 0;
+		transform: translateY(10px) scale(0.12, 0.08);
+		filter: saturate(0.95);
+	}
+}
+
+.film-mail-drop-squeeze {
+	animation: film-mail-drop-squeeze 620ms cubic-bezier(0.2, 0.9, 0.15, 1) forwards;
+	transform-origin: center center;
+}
