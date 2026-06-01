@@ -11,6 +11,8 @@ const PRESET_COLORS = [
   '#3b82f6','#8b5cf6','#ec4899','#6b7280','#ffffff',
 ]
 
+const MAX_POSTERS_PER_ROW = 10
+
 function SortablePoster({ movie, disabled, hiddenMovieId }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: movie.tmdbId, disabled })
@@ -140,6 +142,7 @@ export default function TierRow({ tier, hiddenMovieId }) {
   return (
     <div
       ref={setSortableRef}
+      data-tier-row={tier.id}
       className={`flex min-h-[72px] border-b border-gray-800 relative transition-colors touch-manipulation ${
         isMobile && selectedMovieId ? 'bg-gray-800/50 cursor-pointer' : ''
       }`}
@@ -156,7 +159,16 @@ export default function TierRow({ tier, hiddenMovieId }) {
       {/* Tier label — click to rename, right-click/long to pick color */}
       <div
         className={`relative flex min-h-[72px] flex-shrink-0 select-none items-center justify-center text-sm font-bold text-white sm:text-base ${isEditing ? 'overflow-visible' : ''}`}
-        style={{ width: 'clamp(92px, 20vw, 148px)', backgroundColor: tier.color }}
+        style={{
+  width: 'clamp(92px, 20vw, 148px)',
+  background: `linear-gradient(
+    180deg,
+    ${tier.color},
+    ${tier.color}dd
+  )`,
+  boxShadow:
+    'inset 0 1px 0 rgba(255,255,255,.15), inset 0 -1px 0 rgba(0,0,0,.2)',
+}}
       >
         {isEditing && editing ? (
           <input
@@ -180,7 +192,14 @@ export default function TierRow({ tier, hiddenMovieId }) {
           </span>
         ) : (
           <div className="flex w-full items-center justify-center gap-2 px-1 text-center leading-tight break-words">
-            <span>{tier.label}</span>
+            <span
+  className="px-2 text-center font-black uppercase tracking-wider"
+  style={{
+    textShadow: '0 2px 6px rgba(0,0,0,.35)',
+  }}
+>
+  {tier.label}
+</span>
           </div>
         )}
 
@@ -211,7 +230,11 @@ export default function TierRow({ tier, hiddenMovieId }) {
       >
         <div
           ref={setNodeRef}
-          className={`flex min-h-[72px] flex-1 flex-row flex-nowrap gap-2 overflow-x-auto overflow-y-hidden p-2 sm:flex-wrap sm:overflow-x-visible ${isOver ? 'bg-white/5' : ''}`}
+          data-tier-track={tier.id}
+          className={`flex min-h-[72px] min-w-[880px] flex-none flex-row gap-2 p-2 ${movies.length > MAX_POSTERS_PER_ROW ? 'flex-wrap overflow-x-visible' : 'flex-nowrap overflow-x-auto sm:flex-wrap sm:overflow-x-visible'} overflow-y-hidden ${isOver ? 'bg-white/5' : ''}`}
+          style={{
+            maxWidth: movies.length > MAX_POSTERS_PER_ROW ? 'calc(10 * 88px + 9 * 8px + 20px)' : 'none',
+          }}
         >
           {movies.map(movie => (
             <SortablePoster key={movie.tmdbId} movie={movie} disabled={isEditing} hiddenMovieId={hiddenMovieId} />

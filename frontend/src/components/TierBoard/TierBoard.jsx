@@ -3,7 +3,7 @@ import {
   useSensor, useSensors, pointerWithin, rectIntersection,
 } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTierStore } from '../../store/tierStore'
 import TierRow from './TierRow'
 import UnrankedPool from './UnrankedPool'
@@ -22,6 +22,7 @@ export default function TierBoard({
   shareMessage,
   sharePromptOpen,
   onSharePromptChoice,
+  showFilmMail = true,
   filmMailSurface,
   filmMailLoading,
   filmMailError,
@@ -56,8 +57,10 @@ export default function TierBoard({
   const { selectedMovieId } = useTierStore()
   const [activeMovie, setActiveMovie] = useState(null)
   const [filmMailDraggingMovieId, setFilmMailDraggingMovieId] = useState(null)
+  const [boardWidth, setBoardWidth] = useState(null)
   const filmMailDropMovieRef = useRef(null)
   const filmMailDropHoverRef = useRef(false)
+  const boardSurfaceRef = useRef(null)
   const isMobile = useMobile()
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -134,6 +137,42 @@ export default function TierBoard({
     onShare && onShare()
   }
 
+  useLayoutEffect(() => {
+    const surface = boardSurfaceRef.current
+    if (!surface) return
+
+    let frame = 0
+    let observer = null
+
+    const measure = () => {
+      const rows = Array.from(surface.querySelectorAll('[data-tier-row]'))
+      let widest = 0
+
+      rows.forEach((row) => {
+        const track = row.querySelector('[data-tier-track]')
+        const label = row.firstElementChild
+        const labelWidth = Math.ceil(label?.getBoundingClientRect?.().width || label?.offsetWidth || 0) || 0
+        const trackWidth = Math.ceil(track?.scrollWidth || track?.getBoundingClientRect?.().width || 0) || 0
+        widest = Math.max(widest, labelWidth + trackWidth)
+      })
+
+      if (widest > 0) {
+        setBoardWidth(`${Math.ceil(widest)}px`)
+      }
+    }
+
+    frame = window.requestAnimationFrame(measure)
+    if (window.ResizeObserver) {
+      observer = new ResizeObserver(() => measure())
+      observer.observe(surface)
+    }
+
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame)
+      observer?.disconnect()
+    }
+  }, [tierList, tierMovies, unranked, isEditing, filmMailDraggingMovieId, filmMailHiddenMovieId])
+
   return (
     <div>
       <DndContext
@@ -144,6 +183,7 @@ export default function TierBoard({
         onDragEnd={handleDragEnd}
       >
         <FilmMailLauncher
+          hidden={!showFilmMail}
           recommendation={filmMailSurface?.recommendation}
           loading={filmMailLoading}
           error={filmMailError}
@@ -160,7 +200,11 @@ export default function TierBoard({
         />
 
         <SortableContext items={tierIds} strategy={verticalListSortingStrategy}>
-          <div className="overflow-hidden rounded-2xl border border-gray-800 bg-gray-900/40 shadow-2xl shadow-black/20">
+          <div
+            ref={boardSurfaceRef}
+            className="overflow-hidden rounded-2xl border border-gray-800 bg-gray-900/40 shadow-2xl shadow-black/20"
+            style={{ width: boardWidth || '100%', maxWidth: 'none' }}
+          >
             {tierList.map(tier => (
               <TierRow key={tier.id} tier={tier} hiddenMovieId={filmMailHiddenMovieId || filmMailDraggingMovieId} />
             ))}
@@ -177,17 +221,16 @@ export default function TierBoard({
         )}
 
         {isMobile && !isEditing && (
-          <p className="mt-3 text-sm text-gray-400">Tap a movie, then tap a tier name to place it.</p>
+          <p data-export-ignore="true" className="le-mobile-export-tip mt-3 text-sm text-gray-400">Tap a movie, then tap a tier name to place it.</p>
         )}
 
         <div className="le-edit-controls mt-3 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-start">
           <button
             onClick={toggleEditing}
-            className={`min-h-11 w-full rounded-xl border px-4 py-2 text-sm font-semibold transition-colors sm:w-auto ${
-              isEditing
+            className={`min-h-11 w-full rounded-xl border px-4 py-2 text-sm font-semibold transition-colors sm:w-auto ${isEditing
                 ? 'bg-green-600 border-green-500 text-white'
                 : 'border-gray-600 text-gray-300 hover:text-white hover:border-gray-400'
-            }`}
+              }`}
           >
             {isEditing ? '✓ Done' : '✏️ Edit Tiers'}
           </button>
@@ -211,7 +254,18 @@ export default function TierBoard({
               onClick={handleShareClick}
               className="min-h-11 rounded-xl border border-sky-400 bg-sky-400/10 px-5 py-3 text-sm font-semibold text-sky-100 hover:bg-sky-400/20 sm:py-2"
             >
-              Share your Tierbox!
+              <span className="flex items-end justify-center gap-2">
+                <span className="flex flex-col leading-tight text-left">
+                  <span>Share your</span>
+                  <span>Tierbox</span>
+                </span>
+
+                <img
+    src="/lb.png"
+    alt="Tierbox"
+    className="h-8 w-8 shrink-0"
+  />
+              </span>
             </button>
           </div>
           {shareMessage && (
@@ -220,7 +274,7 @@ export default function TierBoard({
             </p>
           )}
 
-          {sharePromptOpen && (
+          {/* {sharePromptOpen && (
             <div className="mt-1 w-full max-w-lg rounded-[1.4rem] border border-white/10 bg-slate-950/90 p-4 shadow-2xl shadow-black/30 ring-1 ring-white/5 backdrop-blur">
               <p className="text-center text-sm font-medium text-white">
                 Download the Tierbox image as well, would you kindly?
@@ -242,14 +296,84 @@ export default function TierBoard({
                 </button>
               </div>
             </div>
-          )}
+          )} */}
         </div>
 
         <DragOverlay>
           {activeMovie && <MoviePoster movie={activeMovie} isOverlay />}
         </DragOverlay>
       </DndContext>
+            {sharePromptOpen && (
+  <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
 
+    {/* Background */}
+    <div
+      className="absolute inset-0 bg-cover bg-center blur-sm scale-110 opacity-70"
+      style={{
+        backgroundImage: "url('/Would_You_Kindly.png')",
+      }}
+    />
+
+    <div className="absolute inset-0 bg-black/70" />
+
+    {/* Modal */}
+    <div
+      className="relative w-full max-w-lg overflow-hidden rounded-lg border-2 p-8 shadow-2xl"
+      style={{
+        background:
+          "linear-gradient(180deg, #2f2318 0%, #1a120c 100%)",
+        borderColor: "#9c7a42",
+        boxShadow:
+          "0 0 0 1px rgba(255,215,130,.2), 0 25px 60px rgba(0,0,0,.7)",
+      }}
+    >
+      <div
+        className="absolute inset-0 bg-cover bg-center opacity-15"
+        style={{
+          backgroundImage: "url('/Would_You_Kindly.png')",
+        }}
+      />
+
+      <div className="relative">
+        <h3
+          className="text-center text-5xl font-bold tracking-wider"
+          style={{
+            color: "#d8b56a",
+            fontFamily: "Georgia, serif",
+          }}
+        >
+          WOULD YOU KINDLY
+        </h3>
+
+        <div className="mx-auto mt-4 mb-5 h-px w-48 bg-amber-400/40" />
+
+        <p className="text-center text-xl text-amber-100/80">
+          Download your Tierbox image too?
+           Link has been copied
+        </p>
+
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+          <button
+            type="button"
+            onClick={() => onSharePromptChoice?.(true)}
+            className="flex-1 rounded-lg bg-amber-400 px-4 py-3 font-semibold text-slate-950 transition hover:bg-amber-300"
+          >
+            Download It
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSharePromptChoice?.(false)}
+            className="flex-1 rounded-lg border border-amber-400/20 bg-black/20 px-4 py-3 font-semibold text-amber-100 transition hover:bg-black/40"
+          >
+            Maybe Later
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+)}
       <FilmMailPreviewModal
         open={filmMailPreviewOpen}
         recommendation={filmMailSurface?.recommendation}

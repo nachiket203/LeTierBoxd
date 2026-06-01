@@ -8,25 +8,25 @@ const TEMPLATE_CHOICES = [
   {
     id: 'classic',
     label: 'Classic',
-    description: 'The gold standard. S through D — timeless for a reason.',
+    description: 'The Classic. S through D, timeless for a reason.',
     tiers: ['S', 'A', 'B', 'C', 'D'],
   },
   {
     id: 'absolute-cinema',
     label: 'Absolute Cinema',
-    description: 'For those with strong opinions about aspect ratios and colour grading.',
+    description: 'For those with strong opinions everything.',
     tiers: ['Absolute Cinema', 'Must Watch', 'Mid', 'Who Wants This', 'Abysmal Dogshit'],
   },
   {
     id: 'letterboxd-user',
     label: 'Letterboxd User',
-    description: 'Pure diary energy — from instant five-star to logging it in quiet shame.',
+    description: 'Letterboxd energy, from instant five-star to logging it in quiet shame.',
     tiers: ['Four Favourites', '🌟🌟🌟🌟', 'Good Enough', 'Logged and Forgotten', 'Ashamed to Log'],
   },
   {
     id: 'kinophile',
     label: 'Kinophile',
-    description: 'For the terminally online film brain. You know exactly who you are.',
+    description: 'For the terminally online film brain. Yes YOU, you know exactly who you are.',
     tiers: ['Kino ', 'Cinema', 'Film', 'Movie', 'Slop'],
   },
   {
@@ -35,7 +35,7 @@ const TEMPLATE_CHOICES = [
     description: 'Ranked by gut reaction. The big screen never lies.',
     tiers: ['Standing Ovation', 'Crowd Went Wild', 'Good Popcorn Flick', 'Wait for Streaming', 'Walked Out'],
   },
-  
+
   {
     id: 'underrated-overrated',
     label: 'Underrated , Overrated',
@@ -49,6 +49,25 @@ const TEMPLATE_CHOICES = [
     tiers: ['Edit Me 1', 'Edit Me 2', 'Edit Me 3', 'Edit Me 4', 'Edit Me 5'],
   },
 ]
+
+const FOOTER_QUOTES = [
+  '"Nobody\'s perfect." — Some Like It Hot',
+  '"Life moves pretty fast." — Ferris Bueller\'s Day Off',
+  '"Roads? Where we\'re going, we don\'t need roads." — Back to the Future',
+  '"Hope is a good thing, maybe the best of things." — The Shawshank Redemption',
+  '"How can you not be romantic about baseball?" — Moneyball',
+  '"Strange, isn\'t it?" — Lost in Translation',
+  '"Every passing minute is another chance to turn it all around." — Vanilla Sky',
+  '"The Dude abides." — The Big Lebowski',
+  '"You met me at a very strange time in my life." — Fight Club',
+  '"I wish I knew how to quit you." — Brokeback Mountain',
+  '"Hold on to your butts." — Jurassic Park',
+  '"Carpe diem. Seize the day, boys." — Dead Poets Society',
+  '"Are you not entertained?" — Gladiator',
+  '"This is where the fun begins." — Star Wars',
+  '"A man chooses. A slave obeys." — BioShock',
+]
+
 
 const REGULAR_TEMPLATES = TEMPLATE_CHOICES.filter((template) => template.id !== 'custom')
 const CUSTOM_TEMPLATE = TEMPLATE_CHOICES.find((template) => template.id === 'custom')
@@ -114,8 +133,8 @@ function readSavedBoardState() {
     return parsed && typeof parsed === 'object' ? parsed : null
   } catch {
     return null
-    }
   }
+}
 
 function readSavedPendingGeneration() {
   if (typeof window === 'undefined') return null
@@ -334,14 +353,14 @@ function writeSavedBoardState(snapshot) {
   if (typeof window === 'undefined') return
   try {
     window.localStorage.setItem(BOARD_STORAGE_KEY, JSON.stringify(snapshot))
-  } catch {}
+  } catch { }
 }
 
 function clearSavedBoardState() {
   if (typeof window === 'undefined') return
   try {
     window.localStorage.removeItem(BOARD_STORAGE_KEY)
-  } catch {}
+  } catch { }
 }
 
 function getScreenPath(screen) {
@@ -376,7 +395,7 @@ function extractListNameFromUrl(listUrl) {
     if (listIndex >= 0 && parts[listIndex + 1]) {
       return humanizeSlug(parts[listIndex + 1])
     }
-  } catch {}
+  } catch { }
   return 'Letterboxd List'
 }
 
@@ -525,9 +544,8 @@ function TemplateCard({ template, selected, onSelect }) {
     <button
       type="button"
       onClick={() => onSelect(template)}
-      className={`group relative overflow-hidden rounded-[1.75rem] border p-5 text-left shadow-2xl transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_0_0_1px_rgba(255,255,255,0.15)] focus:outline-none focus:ring-2 focus:ring-amber-300/50 ${
-        selected ? 'border-white/40 ring-1 ring-white/30' : 'border-white/10'
-      }`}
+      className={`group relative overflow-hidden rounded-[1.75rem] border p-5 text-left shadow-2xl transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_0_0_1px_rgba(255,255,255,0.15)] focus:outline-none focus:ring-2 focus:ring-amber-300/50 ${selected ? 'border-white/40 ring-1 ring-white/30' : 'border-white/10'
+        }`}
       aria-pressed={selected}
     >
       <div className={`absolute inset-0 bg-gradient-to-br ${palette[0]} ${palette[1]} opacity-95`} />
@@ -777,7 +795,10 @@ export default function App() {
     selectedMovieId,
   } = useTierStore()
   // health poller intentionally removed — cron keeps backend alive; keep client silent.
-
+  const footerQuote = useMemo(
+    () => FOOTER_QUOTES[Math.floor(Math.random() * FOOTER_QUOTES.length)],
+    []
+  )
   useEffect(() => {
     // Stall watchdog: abort and surface an error if streaming stops making progress
     if (!isLoading) {
@@ -954,6 +975,7 @@ export default function App() {
     return selectedMonth > currentMonth
   })()
   const currentFuturePick = TIME_TRAVEL_PICKS[futurePickIndex % TIME_TRAVEL_PICKS.length]
+  const showFilmMail = sourceMode === 'export' && !sharedBoardCode
 
   useEffect(() => {
     if (!headingDirtyRef.current) {
@@ -1539,16 +1561,42 @@ export default function App() {
     const boardClone = container.cloneNode(true)
     const header = document.createElement('div')
     header.className = 'le-export-header'
-    header.style.cssText = 'display:flex;align-items:center;gap:12px;padding:12px 18px;color:white;'
+    header.style.cssText = 'display:flex;align-items:center;gap:18px;padding:16px 22px;color:white;'
     const logo = document.createElement('img')
     logo.src = '/lb.png'
     logo.alt = 'LeTierBoxd'
-    logo.style.cssText = 'width:48px;height:48px;object-fit:contain;border-radius:8px;'
+    logo.style.cssText = 'width:60px;height:60px;object-fit:contain;border-radius:10px;'
     const title = document.createElement('div')
-    title.style.cssText = 'font-weight:700;font-size:18px'
+    title.style.cssText = 'font-weight:800;font-size:24px;line-height:1.05'
     title.textContent = boardHeading || getExportHeading()
     header.appendChild(logo)
     header.appendChild(title)
+
+    // If there's a film recommendation in the mailbox, include it in the export header
+    try {
+      const rec = (window.__filmMailSurface || filmMailSurface) || null
+      const visibleRec = (rec && (rec.currentRecommendation || rec.fallbackRecommendation)) || null
+      const selectedRec = visibleRec?.movie || null
+      const passPrefill = (window.__filmMailSelectedMovie || filmMailSelectedMovie) || null
+      const movieForExport = passPrefill || selectedRec
+      if (movieForExport) {
+        const recWrap = document.createElement('div')
+        recWrap.style.cssText = 'margin-left:auto;display:flex;align-items:center;gap:16px'
+        const recLabel = document.createElement('div')
+        recLabel.style.cssText = 'font-size:16px;font-weight:800;color:#f6d365;text-transform:none;'
+        recLabel.textContent = 'My Recommendation →'
+        const recImgWrap = document.createElement('div')
+        recImgWrap.style.cssText = 'width:108px;height:162px;overflow:hidden;border-radius:10px;box-shadow:0 10px 26px rgba(0,0,0,0.62)'
+        const recImg = document.createElement('img')
+        recImg.src = movieForExport.posterPath ? `https://image.tmdb.org/t/p/w780${movieForExport.posterPath}` : '/mailbox.svg'
+        recImg.alt = movieForExport.title || 'Recommendation'
+        recImg.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block'
+        recImgWrap.appendChild(recImg)
+        recWrap.appendChild(recLabel)
+        recWrap.appendChild(recImgWrap)
+        header.appendChild(recWrap)
+      }
+    } catch { }
 
     const wrapper = document.createElement('div')
     wrapper.appendChild(header)
@@ -1556,34 +1604,28 @@ export default function App() {
     const clone = wrapper
 
     try {
-      clone.style.width = '1460px'
-      clone.style.maxWidth = '1460px'
-      clone.style.margin = '0 auto'
-      clone.style.boxSizing = 'border-box'
-      clone.style.backgroundColor = '#050816'
-      clone.style.padding = '18px'
-      clone.style.overflow = 'hidden'
-      header.style.marginBottom = '12px'
-      boardClone.style.width = '100%'
-      boardClone.style.maxWidth = '100%'
-
+      // Prepare the poster tracks so we can measure the true row width after layout.
       const rowSelectors = '[class*="overflow-x-auto"], [class*="flex-nowrap"], [class*="sm:flex-wrap"]'
-      const rows = boardClone.querySelectorAll(rowSelectors)
-      rows.forEach(r => {
-        r.style.flexWrap = 'wrap'
-        r.style.overflowX = 'visible'
-        r.style.justifyContent = 'flex-start'
-        r.style.alignItems = 'flex-start'
-        r.style.gap = '8px'
+      const posterTracks = Array.from(boardClone.querySelectorAll(rowSelectors))
+      posterTracks.forEach((track) => {
+        track.style.flexWrap = 'wrap'
+        track.style.overflowX = 'visible'
+        track.style.justifyContent = 'flex-start'
+        track.style.alignItems = 'flex-start'
+        track.style.gap = '8px'
       })
 
-      const posters = boardClone.querySelectorAll('.movie-poster')
-      posters.forEach(p => { p.style.width = '112px' })
-    } catch {}
+      const posterNodes = boardClone.querySelectorAll('.movie-poster')
+      posterNodes.forEach((p) => { p.style.width = '112px' })
+      boardClone.style.width = 'fit-content'
+      boardClone.style.maxWidth = 'none'
+      boardClone.style.display = 'block'
+    } catch { }
 
     try {
-      const classSelectors = ['.le-edit-controls', '.le-share-controls', '.edit-controls', '.edit-tiers', '.tier-edit-button', '.tier-controls', '.unranked-pool', '.UnrankedPool', '.unranked', '.unranked-container']
+      const classSelectors = ['.le-edit-controls', '.le-share-controls', '.le-film-mail-launcher', '.le-mobile-export-tip', '.edit-controls', '.edit-tiers', '.tier-edit-button', '.tier-controls', '.unranked-pool', '.UnrankedPool', '.unranked', '.unranked-container']
       clone.querySelectorAll(classSelectors.join(',')).forEach(n => n.remove())
+      clone.querySelectorAll('[data-export-ignore="true"]').forEach((node) => node.remove())
 
       const badTextRegex = /(edit tiers|^edit$|unranked|export tierbox|export board|^export$|share tierbox|share board|^share$)/i
       Array.from(clone.querySelectorAll('button, a')).forEach((el) => {
@@ -1592,14 +1634,14 @@ export default function App() {
         try {
           const aria = (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title'))) || ''
           if (aria && badTextRegex.test(aria.trim())) el.remove()
-        } catch {}
+        } catch { }
       })
 
       Array.from(clone.querySelectorAll('p, span')).forEach((el) => {
         const text = (el.textContent || '').trim()
         if (text && /\b(unranked|edit tiers|edit)\b/i.test(text)) el.remove()
       })
-    } catch {}
+    } catch { }
 
     const offscreen = document.createElement('div')
     offscreen.style.position = 'fixed'
@@ -1609,6 +1651,60 @@ export default function App() {
     offscreen.style.pointerEvents = 'none'
     offscreen.appendChild(clone)
     document.body.appendChild(offscreen)
+
+    try {
+      await new Promise((resolve) => window.requestAnimationFrame(resolve))
+      const posterTracks = Array.from(clone.querySelectorAll('[class*="overflow-x-auto"], [class*="flex-nowrap"], [class*="sm:flex-wrap"]'))
+      let widestRow = 0
+
+      posterTracks.forEach((track) => {
+        const row = track.parentElement
+        if (!row) return
+
+        const labelEl = row.firstElementChild
+        const labelWidth = Math.ceil(labelEl?.getBoundingClientRect?.().width || labelEl?.offsetWidth || 0) || 120
+        const posterCount = track.querySelectorAll('.movie-poster').length
+        const visiblePosterCount = Math.min(posterCount, 10)
+        const posterWidth = 112
+        const posterGap = 8
+        const posterTrackPaddingX = 16
+        const trackWidth = visiblePosterCount > 0
+          ? (visiblePosterCount * posterWidth) + ((visiblePosterCount - 1) * posterGap) + posterTrackPaddingX
+          : posterTrackPaddingX
+
+        track.style.flex = 'none'
+        track.style.width = `${trackWidth}px`
+        track.style.maxWidth = `${trackWidth}px`
+        track.style.minWidth = `${trackWidth}px`
+        track.style.overflowX = 'visible'
+        track.style.overflowY = 'hidden'
+
+        const rowWidth = labelWidth + trackWidth
+        row.style.flex = 'none'
+        row.style.width = `${rowWidth}px`
+        row.style.maxWidth = `${rowWidth}px`
+        row.style.minWidth = `${rowWidth}px`
+        row.style.alignSelf = 'flex-start'
+        if (rowWidth > widestRow) widestRow = rowWidth
+      })
+
+      const headerWidth = Math.ceil(header.getBoundingClientRect?.().width || header.offsetWidth || 0)
+      const contentWidth = Math.max(widestRow, headerWidth)
+      const wrapperPaddingX = 36
+      const finalWidth = contentWidth + wrapperPaddingX
+
+      clone.style.display = 'inline-block'
+      clone.style.width = `${finalWidth}px`
+      clone.style.maxWidth = `${finalWidth}px`
+      clone.style.margin = '0 auto'
+      clone.style.boxSizing = 'border-box'
+      clone.style.backgroundColor = '#050816'
+      clone.style.padding = '18px'
+      clone.style.overflow = 'hidden'
+      header.style.marginBottom = '12px'
+      boardClone.style.width = 'fit-content'
+      boardClone.style.maxWidth = 'none'
+    } catch { }
 
     const inlineRestore = await (async () => {
       const imgs = Array.from(clone.querySelectorAll('img'))
@@ -1628,13 +1724,18 @@ export default function App() {
           })
           replaced.push({ img, orig: src })
           img.src = dataUrl
-        } catch {}
+        } catch { }
       }))
       return () => replaced.forEach(({ img, orig }) => { img.src = orig })
     })()
 
     try {
-      return await toBlob(clone, { cacheBust: true, pixelRatio: 2, backgroundColor: '#050816' })
+      return await toBlob(clone, {
+        cacheBust: true,
+        pixelRatio: 2,
+        backgroundColor: '#050816',
+        filter: (node) => !(node instanceof Element && node.getAttribute('data-export-ignore') === 'true'),
+      })
     } finally {
       inlineRestore && inlineRestore()
       document.body.removeChild(offscreen)
@@ -1720,7 +1821,7 @@ export default function App() {
         }
         if (movie) setFilmMailSelectedMovie(movie)
       }
-    } catch {}
+    } catch { }
 
     setFilmMailPassOpen(true)
   }
@@ -2042,225 +2143,226 @@ export default function App() {
               </button>
             ) : (
               <>
-            <header className="mb-3 grid grid-cols-1 items-center sm:mb-4">
-              <div className="flex justify-center">
-                <Brand compact homeButton onClick={resetToHome} />
-              </div>
-            </header>
-
-            <div className="mb-4 text-center">
-              <input
-                value={boardHeading}
-                onChange={(event) => handleBoardHeadingChange(event.target.value)}
-                className="w-full max-w-4xl border-b border-transparent bg-transparent text-center text-xl font-semibold tracking-tight text-white outline-none transition placeholder:text-slate-500 focus:border-white/15 sm:text-2xl"
-                aria-label="Tierbox heading"
-                spellCheck={false}
-              />
-            </div>
-
-            {showTemplateSwitcher && (
-              <div className="mb-4 rounded-[1.75rem] border border-white/10 bg-slate-950/85 p-4 shadow-2xl shadow-black/25 ring-1 ring-white/5 backdrop-blur sm:p-5">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-sm font-semibold uppercase tracking-[0.28em] text-sky-300/80">Switch templates</p>
-                    <p className="mt-1 text-sm text-slate-400">Pick a new look without leaving this page.</p>
+                <header className="mb-3 grid grid-cols-1 items-center sm:mb-4">
+                  <div className="flex justify-center">
+                    <Brand compact homeButton onClick={resetToHome} />
                   </div>
-                  {showCustomEditor && (
-                    <button
-                      type="button"
-                      onClick={() => setShowCustomEditor(false)}
-                      className="text-sm font-semibold text-slate-400 transition hover:text-white"
-                    >
-                      Back to templates
-                    </button>
-                  )}
+                </header>
+
+                <div className="mb-4 text-center">
+                  <input
+                    value={boardHeading}
+                    onChange={(event) => handleBoardHeadingChange(event.target.value)}
+                    className="w-full max-w-4xl border-b border-transparent bg-transparent text-center text-xl font-semibold tracking-tight text-white outline-none transition placeholder:text-slate-500 focus:border-white/15 sm:text-2xl"
+                    aria-label="Tierbox heading"
+                    spellCheck={false}
+                  />
                 </div>
 
-                {!showCustomEditor ? (
-                  <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                    {SWITCHABLE_TEMPLATES.map((template) => (
-                      <button
-                        key={template.id}
-                        type="button"
-                        onClick={() => handleSwitchTemplate(template)}
-                        className={`group rounded-[1.5rem] border p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/6 ${selectedTemplate?.id === template.id ? 'border-white/35 bg-white/8' : 'border-white/10 bg-white/4'}`}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <div className="text-lg font-semibold text-white">{template.label}</div>
-                            <div className="mt-1 text-sm leading-6 text-slate-400">{template.description}</div>
-                          </div>
-                          <div className="rounded-full border border-white/10 bg-white/8 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-200">
-                            {template.tiers.length}
-                          </div>
-                        </div>
-                      </button>
-                    ))}
+                {showTemplateSwitcher && (
+                  <div className="mb-4 rounded-[1.75rem] border border-white/10 bg-slate-950/85 p-4 shadow-2xl shadow-black/25 ring-1 ring-white/5 backdrop-blur sm:p-5">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-sm font-semibold uppercase tracking-[0.28em] text-sky-300/80">Switch templates</p>
+                        <p className="mt-1 text-sm text-slate-400">Pick a new look without leaving this page.</p>
+                      </div>
+                      {showCustomEditor && (
+                        <button
+                          type="button"
+                          onClick={() => setShowCustomEditor(false)}
+                          className="text-sm font-semibold text-slate-400 transition hover:text-white"
+                        >
+                          Back to templates
+                        </button>
+                      )}
+                    </div>
+
+                    {!showCustomEditor ? (
+                      <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                        {SWITCHABLE_TEMPLATES.map((template) => (
+                          <button
+                            key={template.id}
+                            type="button"
+                            onClick={() => handleSwitchTemplate(template)}
+                            className={`group rounded-[1.5rem] border p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/6 ${selectedTemplate?.id === template.id ? 'border-white/35 bg-white/8' : 'border-white/10 bg-white/4'}`}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div>
+                                <div className="text-lg font-semibold text-white">{template.label}</div>
+                                <div className="mt-1 text-sm leading-6 text-slate-400">{template.description}</div>
+                              </div>
+                              <div className="rounded-full border border-white/10 bg-white/8 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-200">
+                                {template.tiers.length}
+                              </div>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="mt-4">
+                        <TemplateEditor
+                          draft={customTierDraft}
+                          onChange={handleCustomTierChange}
+                          onApply={() => {
+                            handleCustomTemplateApply()
+                            setShowTemplateSwitcher(false)
+                          }}
+                          onCancel={closeTemplateSwitcher}
+                        />
+                      </div>
+                    )}
                   </div>
-                ) : (
-                  <div className="mt-4">
-                    <TemplateEditor
-                      draft={customTierDraft}
-                      onChange={handleCustomTierChange}
-                      onApply={() => {
-                        handleCustomTemplateApply()
-                        setShowTemplateSwitcher(false)
-                      }}
-                      onCancel={closeTemplateSwitcher}
+                )}
+
+                {hasMovies ? (
+                  <div className="le-tierboard-export-surface">
+                    <TierBoard
+                      templateId={selectedTemplate}
+                      onBack={resetToHome}
+                      onShare={handleShareBoard}
+                      shareMessage={shareMessage}
+                      sharePromptOpen={sharePromptOpen}
+                      onSharePromptChoice={handleSharePromptChoice}
+                      showFilmMail={showFilmMail}
+                      filmMailSurface={filmMailSurface}
+                      filmMailLoading={filmMailSurfaceLoading}
+                      filmMailError={filmMailError}
+                      filmMailPassError={filmMailPassError}
+                      filmMailMailboxError={filmMailMailboxError}
+                      filmMailDropFlashMovie={filmMailDropFlashMovie}
+                      onOpenPreview={openFilmMailPreview}
+                      onOpenPassForward={openFilmMailPassForward}
+                      onOpenMailbox={openFilmMailbox}
+                      filmMailPreviewOpen={filmMailPreviewOpen}
+                      onClosePreview={closeFilmMailPreview}
+                      filmMailPassOpen={filmMailPassOpen}
+                      filmMailMailboxOpen={filmMailMailboxOpen}
+                      filmMailMailboxItems={filmMailMailboxItems}
+                      filmMailMailboxIndex={filmMailMailboxIndex}
+                      onMailboxNext={handleMailboxNext}
+                      onMailboxPrev={handleMailboxPrev}
+                      filmMailSelectedMovie={filmMailSelectedMovie}
+                      filmMailMessage={filmMailMessage}
+                      onFilmMailMessageChange={setFilmMailMessage}
+                      onFilmMailMovieDrop={handleFilmMailMovieDrop}
+                      onFilmMailSubmit={handleFilmMailSubmit}
+                      onClosePassForward={closeFilmMailPassForward}
+                      onCloseMailbox={closeFilmMailbox}
+                      onClearFilmMailMovie={handleClearFilmMailMovie}
+                      filmMailSubmitting={filmMailSubmitting}
+                      replacementMatchesCurrentSlot={filmMailReplacementMatchesCurrentSlot}
+                      filmMailPreviewFallbackRecommendation={filmMailPreviewFallbackRecommendation}
+                      filmMailHiddenMovieId={filmMailHiddenMovieId}
+                      onSwitchTemplates={() => setShowTemplateSwitcher((current) => !current)}
                     />
                   </div>
-                )}
-              </div>
-            )}
+                ) : isLoading ? (
+                  <div className="rounded-[2rem] border border-white/10 bg-slate-950/70 p-8 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur">
+                    <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/5 text-2xl">
+                      🎞️
+                    </div>
+                    <p className="text-lg font-semibold text-white">The reels are loading…</p>
+                    <p className="mt-2 text-sm leading-6 text-slate-400">
+                      Your posters are coming in one by one. The Tierbox will fill up as each film resolves.
+                    </p>
+                    <div className="mt-4 flex items-center justify-center gap-3">
+                      <button
+                        onClick={() => {
+                          stopActiveLoad()
+                          clearSavedPendingGeneration()
+                          setPendingGeneration(null)
+                          setLoading(false)
+                          setStalled(false)
+                          resetToHome()
+                        }}
+                        className="rounded-xl border border-white/15 bg-transparent px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white"
+                      >
+                        Retry
+                      </button>
+                    </div>
 
-            {hasMovies ? (
-              <div className="le-tierboard-export-surface">
-                <TierBoard
-                  templateId={selectedTemplate}
-                  onBack={resetToHome}
-                  onShare={handleShareBoard}
-                  shareMessage={shareMessage}
-                  sharePromptOpen={sharePromptOpen}
-                  onSharePromptChoice={handleSharePromptChoice}
-                  filmMailSurface={filmMailSurface}
-                  filmMailLoading={filmMailSurfaceLoading}
-                  filmMailError={filmMailError}
-                  filmMailPassError={filmMailPassError}
-                  filmMailMailboxError={filmMailMailboxError}
-                  filmMailDropFlashMovie={filmMailDropFlashMovie}
-                  onOpenPreview={openFilmMailPreview}
-                  onOpenPassForward={openFilmMailPassForward}
-                  onOpenMailbox={openFilmMailbox}
-                  filmMailPreviewOpen={filmMailPreviewOpen}
-                  onClosePreview={closeFilmMailPreview}
-                  filmMailPassOpen={filmMailPassOpen}
-                  filmMailMailboxOpen={filmMailMailboxOpen}
-                  filmMailMailboxItems={filmMailMailboxItems}
-                  filmMailMailboxIndex={filmMailMailboxIndex}
-                  onMailboxNext={handleMailboxNext}
-                  onMailboxPrev={handleMailboxPrev}
-                  filmMailSelectedMovie={filmMailSelectedMovie}
-                  filmMailMessage={filmMailMessage}
-                  onFilmMailMessageChange={setFilmMailMessage}
-                  onFilmMailMovieDrop={handleFilmMailMovieDrop}
-                  onFilmMailSubmit={handleFilmMailSubmit}
-                  onClosePassForward={closeFilmMailPassForward}
-                  onCloseMailbox={closeFilmMailbox}
-                  onClearFilmMailMovie={handleClearFilmMailMovie}
-                  filmMailSubmitting={filmMailSubmitting}
-                  replacementMatchesCurrentSlot={filmMailReplacementMatchesCurrentSlot}
-                  filmMailPreviewFallbackRecommendation={filmMailPreviewFallbackRecommendation}
-                  filmMailHiddenMovieId={filmMailHiddenMovieId}
-                  onSwitchTemplates={() => setShowTemplateSwitcher((current) => !current)}
-                />
-              </div>
-            ) : isLoading ? (
-              <div className="rounded-[2rem] border border-white/10 bg-slate-950/70 p-8 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur">
-                <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/5 text-2xl">
-                  🎞️
-                </div>
-                <p className="text-lg font-semibold text-white">The reels are loading…</p>
-                <p className="mt-2 text-sm leading-6 text-slate-400">
-                  Your posters are coming in one by one. The Tierbox will fill up as each film resolves.
-                </p>
-                <div className="mt-4 flex items-center justify-center gap-3">
-                  <button
-                    onClick={() => {
-                      stopActiveLoad()
-                      clearSavedPendingGeneration()
-                      setPendingGeneration(null)
-                      setLoading(false)
-                      setStalled(false)
-                      resetToHome()
-                    }}
-                    className="rounded-xl border border-white/15 bg-transparent px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white"
-                  >
-                    Retry
-                  </button>
-                </div>
+                    {stalled && (
+                      <div className="mt-4 flex items-center justify-center gap-3">
+                        <p className="text-sm text-red-400">Still loading — this may take a moment. You can retry or go back.</p>
+                        <button
+                          onClick={() => {
+                            setStalled(false)
+                            setError(null)
+                            void startGeneration()
+                          }}
+                          className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-slate-100 hover:bg-white/10"
+                        >
+                          Retry
+                        </button>
+                        <button
+                          onClick={() => { resetToHome() }}
+                          className="rounded-xl border border-white/15 bg-transparent px-4 py-2 text-sm font-semibold text-slate-400 hover:text-white"
+                        >
+                          Back
+                        </button>
+                      </div>
+                    )}
+                    <div className="mt-6">
+                      <LoadingPosterGrid />
+                    </div>
+                  </div>
+                ) : isFutureSelection ? (
+                  <div className="rounded-[2rem] border border-white/10 bg-slate-950/70 p-8 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur">
 
-                {stalled && (
-                  <div className="mt-4 flex items-center justify-center gap-3">
-                    <p className="text-sm text-red-400">Still loading — this may take a moment. You can retry or go back.</p>
-                    <button
-                      onClick={() => {
-                        setStalled(false)
-                        setError(null)
-                        void startGeneration()
-                      }}
-                      className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-slate-100 hover:bg-white/10"
-                    >
-                      Retry
-                    </button>
-                    <button
-                      onClick={() => { resetToHome() }}
-                      className="rounded-xl border border-white/15 bg-transparent px-4 py-2 text-sm font-semibold text-slate-400 hover:text-white"
-                    >
-                      Back
-                    </button>
+                    <p className="text-lg font-semibold text-white">Trying to log films films from the future you are, young padawan.</p>
+                    <p className="mt-2 text-sm leading-6 text-slate-300">
+
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-slate-300">
+                      Here&apos;s a movie for a time traveller like you.
+                    </p>
+
+                    <div className="mx-auto mt-6 w-fit rounded-2xl border border-white/10 bg-white/5 p-4">
+                      <img
+                        src={currentFuturePick.posterUrl}
+                        alt="time travel movie poster"
+                        className="h-56 w-40 rounded-lg object-cover"
+                        loading="lazy"
+                      />
+                      <p className="mt-3 text-center text-sm font-semibold text-white">
+                        {currentFuturePick.title}
+                      </p>
+                    </div>
+
+                    <div className="mt-4 flex items-center justify-center gap-3">
+                      <button
+                        onClick={resetToHome}
+                        className="rounded-xl border border-white/15 bg-transparent px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white"
+                      >
+                        Pick another period
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-[2rem] border border-white/10 bg-slate-950/70 p-8 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur">
+                    <p className="text-lg font-semibold text-white">
+                      You didn&apos;t watch anything in {selectedPeriodLabel}
+                    </p>
+
+                    <div className="mx-auto mt-6 w-full max-w-5xl rounded-2xl border border-white/10 bg-white/5 p-3 sm:p-4">
+                      <img
+                        src="/pills.png"
+                        alt="No movies found"
+                        className="mx-auto h-auto w-full rounded-xl object-contain"
+                        loading="lazy"
+                      />
+                    </div>
+
+                    <div className="mt-4 flex items-center justify-center gap-3">
+                      <button
+                        onClick={resetToHome}
+                        className="rounded-xl border border-white/15 bg-transparent px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white"
+                      >
+                        Back home
+                      </button>
+                    </div>
                   </div>
                 )}
-                <div className="mt-6">
-                  <LoadingPosterGrid />
-                </div>
-              </div>
-            ) : isFutureSelection ? (
-              <div className="rounded-[2rem] border border-white/10 bg-slate-950/70 p-8 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur">
-               
-                <p className="text-lg font-semibold text-white">Trying to log films films from the future you are, young padawan.</p>
-                <p className="mt-2 text-sm leading-6 text-slate-300">
-                  
-                </p>
-                <p className="mt-2 text-sm leading-6 text-slate-300">
-                  Here&apos;s a movie for a time traveller like you.
-                </p>
-
-                <div className="mx-auto mt-6 w-fit rounded-2xl border border-white/10 bg-white/5 p-4">
-                  <img
-                    src={currentFuturePick.posterUrl}
-                    alt="time travel movie poster"
-                    className="h-56 w-40 rounded-lg object-cover"
-                    loading="lazy"
-                  />
-                  <p className="mt-3 text-center text-sm font-semibold text-white">
-                    {currentFuturePick.title}
-                  </p>
-                </div>
-
-                <div className="mt-4 flex items-center justify-center gap-3">
-                  <button
-                    onClick={resetToHome}
-                    className="rounded-xl border border-white/15 bg-transparent px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white"
-                  >
-                    Pick another period
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-[2rem] border border-white/10 bg-slate-950/70 p-8 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur">
-                <p className="text-lg font-semibold text-white">
-                  You didn&apos;t watch anything in {selectedPeriodLabel}
-                </p>
-
-                <div className="mx-auto mt-6 w-full max-w-5xl rounded-2xl border border-white/10 bg-white/5 p-3 sm:p-4">
-                  <img
-                    src="/pills.png"
-                    alt="No movies found"
-                    className="mx-auto h-auto w-full rounded-xl object-contain"
-                    loading="lazy"
-                  />
-                </div>
-
-                <div className="mt-4 flex items-center justify-center gap-3">
-                  <button
-                    onClick={resetToHome}
-                    className="rounded-xl border border-white/15 bg-transparent px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white"
-                  >
-                    Back home
-                  </button>
-                </div>
-              </div>
-            )}
               </>
             )}
           </div>
@@ -2290,7 +2392,7 @@ export default function App() {
             {/* Left — hero copy */}
             <div className="min-w-0 border-b border-white/8 p-4 sm:p-8 lg:border-b-0 lg:border-r">
               <h1 className="mt-1 max-w-[12ch] text-[1.72rem] font-semibold leading-[1.02] tracking-tight text-white sm:mt-4 sm:max-w-lg sm:text-5xl sm:leading-[1.1]">
-                Every film you watched,{' '}
+                Every film you've watched,{' '}
                 <span className="text-amber-300">ranked the way it deserves.</span>
               </h1>
               <p className="mt-3 max-w-lg text-[13px] leading-5 text-slate-300 sm:mt-5 sm:text-lg sm:leading-7">
@@ -2298,8 +2400,23 @@ export default function App() {
               </p>
 
               <div className="mt-4 rounded-2xl border border-sky-400/20 bg-sky-400/8 px-3 py-3 text-[12px] leading-5 text-sky-200/80 sm:mt-6 sm:px-4 sm:text-sm sm:leading-6">
-                <span className="font-semibold text-sky-300">Best route —</span>{' '}
-                Letterboxd’s app can be flaky when you try to export. Use the browser download button on the right, sign in there, and grab the file directly. That is the most reliable path.
+                <span className="font-semibold text-sky-300">
+                  Best route :
+                </span>{' '}
+                Letterboxd’s app can be flaky when you try to export data. Use the button below to sign in, then use the
+                download button on the right to grab the file directly.
+                {/* That is the most reliable path. */}
+
+                <div className="mt-4">
+                  <a
+                    href="https://letterboxd.com/sign-in/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center rounded-xl bg-amber-400 px-4 py-2 font-semibold text-slate-950 transition hover:bg-amber-300"
+                  >
+                    Open Letterboxd Login →
+                  </a>
+                </div>
               </div>
             </div>
 
@@ -2308,17 +2425,77 @@ export default function App() {
               <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/40 to-transparent" />
 
               <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
+                <div className="relative">
+                  {showExportButtonHighlight && (
+                    <svg
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -inset-1 h-[calc(100%+8px)] w-[calc(100%+8px)] overflow-visible"
+                      viewBox="0 0 100 100"
+                      preserveAspectRatio="none"
+                    >
+                      <rect
+                        x="1"
+                        y="1"
+                        width="98"
+                        height="98"
+                        rx="10"
+                        fill="none"
+                        stroke="rgba(251,191,36,0.95)"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeDasharray="90 320"
+                        strokeDashoffset="410"
+                        style={{ animation: 'tierbox-border-sweep 2.2s ease-out 1' }}
+                      />
+                      <rect
+                        x="1"
+                        y="1"
+                        width="98"
+                        height="98"
+                        rx="10"
+                        fill="none"
+                        stroke="rgba(96,165,250,0.35)"
+                        strokeWidth="1"
+                      />
+                    </svg>
+                  )}
+                  <a
+                    href="https://letterboxd.com/data/export/"
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Dont worry, its from the official source"
+                    className="group relative z-10 flex min-h-14 w-full items-center justify-center gap-3 overflow-hidden rounded-2xl border border-amber-300/40 bg-gradient-to-r from-amber-400/15 via-amber-300/10 to-orange-400/15 px-5 py-4 text-sm font-bold text-amber-100 shadow-[0_0_25px_rgba(251,191,36,0.15)] transition-all duration-300 hover:scale-[1.01] hover:border-amber-300/70 hover:shadow-[0_0_35px_rgba(251,191,36,0.35)]"
+                  >
+                    <>
+                      <span className="transition-transform group-hover:translate-y-0.5">
+                        <img
+                          src="/letterboxd.png"
+                          alt="Letterboxd Export"
+                          className="h-6 w-6 object-contain"
+                        />
+                      </span>
+                      <span>
+                        Download your Letterboxd export
+                      </span>
 
+                      {/* <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] uppercase tracking-wider text-amber-200">
+                        Official
+                      </span> */}
+                    </>
+                  </a>
+                  {/* <p className="mt-2 text-center text-xs text-slate-400">
+                    Opens the official Letterboxd export page in a new browser tab.
+                  </p> */}
+                </div>
                 {/* Source toggle */}
                 <div className="grid gap-2 sm:grid-cols-2 sm:gap-3">
                   <button
                     type="button"
                     onClick={() => { setSourceMode('export'); setError(null) }}
-                    className={`group rounded-[1.25rem] border px-3 py-3 text-left transition-all sm:px-4 sm:py-4 ${
-                      sourceMode === 'export'
-                        ? 'border-amber-300/70 bg-amber-300/10 shadow-[0_0_0_1px_rgba(251,191,36,0.08)]'
-                        : 'border-white/10 bg-black/15 hover:border-white/20 hover:bg-white/5'
-                    }`}
+                    className={`group rounded-[1.25rem] border px-3 py-3 text-left transition-all sm:px-4 sm:py-4 ${sourceMode === 'export'
+                      ? 'border-amber-300/70 bg-amber-300/10 shadow-[0_0_0_1px_rgba(251,191,36,0.08)]'
+                      : 'border-white/10 bg-black/15 hover:border-white/20 hover:bg-white/5'
+                      }`}
                   >
                     <div className="flex items-center gap-3">
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-amber-400/10 text-base transition group-hover:bg-amber-400/18 sm:h-10 sm:w-10 sm:text-lg">
@@ -2334,11 +2511,10 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => { setSourceMode('list'); setError(null) }}
-                    className={`group rounded-[1.25rem] border px-3 py-3 text-left transition-all sm:px-4 sm:py-4 ${
-                      sourceMode === 'list'
-                        ? 'border-amber-300/70 bg-amber-300/10 shadow-[0_0_0_1px_rgba(251,191,36,0.08)]'
-                        : 'border-white/10 bg-black/15 hover:border-white/20 hover:bg-white/5'
-                    }`}
+                    className={`group rounded-[1.25rem] border px-3 py-3 text-left transition-all sm:px-4 sm:py-4 ${sourceMode === 'list'
+                      ? 'border-amber-300/70 bg-amber-300/10 shadow-[0_0_0_1px_rgba(251,191,36,0.08)]'
+                      : 'border-white/10 bg-black/15 hover:border-white/20 hover:bg-white/5'
+                      }`}
                   >
                     <div className="flex items-center gap-3">
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-sky-400/10 text-base transition group-hover:bg-sky-400/18 sm:h-10 sm:w-10 sm:text-lg">
@@ -2354,50 +2530,7 @@ export default function App() {
 
                 {sourceMode === 'export' ? (
                   <>
-                    <div className="relative">
-                      {showExportButtonHighlight && (
-                        <svg
-                          aria-hidden="true"
-                          className="pointer-events-none absolute -inset-1 h-[calc(100%+8px)] w-[calc(100%+8px)] overflow-visible"
-                          viewBox="0 0 100 100"
-                          preserveAspectRatio="none"
-                        >
-                          <rect
-                            x="1"
-                            y="1"
-                            width="98"
-                            height="98"
-                            rx="10"
-                            fill="none"
-                            stroke="rgba(251,191,36,0.95)"
-                            strokeWidth="2.5"
-                            strokeLinecap="round"
-                            strokeDasharray="90 320"
-                            strokeDashoffset="410"
-                            style={{ animation: 'tierbox-border-sweep 2.2s ease-out 1' }}
-                          />
-                          <rect
-                            x="1"
-                            y="1"
-                            width="98"
-                            height="98"
-                            rx="10"
-                            fill="none"
-                            stroke="rgba(96,165,250,0.35)"
-                            strokeWidth="1"
-                          />
-                        </svg>
-                      )}
-                      <a
-                        href="https://letterboxd.com/data/export/"
-                        target="_blank"
-                        rel="noreferrer"
-                        title="Dont worry, its from the official source"
-                        className="relative z-10 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-white/12 bg-white/5 px-4 py-3 text-[13px] font-semibold text-white transition hover:border-amber-300/40 hover:bg-white/10 sm:min-h-12 sm:px-5 sm:text-sm"
-                      >
-                        <span>↓</span> Download your Letterboxd export
-                      </a>
-                    </div>
+
 
                     <label className="block cursor-pointer">
                       <input
@@ -2571,10 +2704,11 @@ export default function App() {
         )}
 
         {/* Footer */}
-        <footer className="mt-10 text-center text-xs text-slate-600">
-          Made for cinephiles who have opinions and aren't afraid to show them.
-        </footer>
-
+        <footer className="mt-10 text-center">
+  <p className="text-sm italic text-slate-400 transition-opacity duration-300">
+    {footerQuote}
+  </p>
+</footer>
         <style>{`
           @keyframes tierbox-border-sweep {
             0% { stroke-dashoffset: 410; opacity: 0; }
