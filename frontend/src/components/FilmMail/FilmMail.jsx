@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 
 let previewIntroPlayed = false
 
-function FilmMailLauncher({ recommendation, loading, error, onOpenPreview, mailboxCount, onHoverChange, filmMailSelectedMovie, selectedMovieId, onOpenPassForward, dropFlashMovie }) {
+function FilmMailLauncher({ hidden = false, recommendation, loading, error, onOpenPreview, mailboxCount, onHoverChange, filmMailSelectedMovie, selectedMovieId, onOpenPassForward, dropFlashMovie }) {
   const { setNodeRef, isOver } = useDroppable({ id: 'film-mail-dropzone' })
   const [isHovered, setIsHovered] = useState(false)
   const showOpenBox = isHovered || isOver
@@ -13,11 +13,14 @@ function FilmMailLauncher({ recommendation, loading, error, onOpenPreview, mailb
     onHoverChange?.(showOpenBox)
   }, [showOpenBox, onHoverChange])
 
+  if (hidden) return null
+
   if (loading) {
     return (
       <div
         ref={setNodeRef}
-        className="group fixed right-3 top-3 z-[60] flex items-center gap-2 rounded-full border border-white/10 bg-slate-950/92 px-3 py-2 text-left shadow-2xl shadow-black/25 ring-1 ring-white/5 backdrop-blur transition sm:right-4 sm:top-4 sm:gap-3 sm:px-4"
+        data-export-ignore="true"
+        className="le-film-mail-launcher group fixed right-3 top-3 z-[60] flex items-center gap-2 rounded-full border border-white/10 bg-slate-950/92 px-3 py-2 text-left shadow-2xl shadow-black/25 ring-1 ring-white/5 backdrop-blur transition sm:right-4 sm:top-4 sm:gap-3 sm:px-4"
       >
         <div className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 sm:h-10 sm:w-10">
           <img src="/close_box.png" alt="You've Got Mail" className="h-7 w-7 object-contain sm:h-8 sm:w-8" />
@@ -32,6 +35,7 @@ function FilmMailLauncher({ recommendation, loading, error, onOpenPreview, mailb
   return (
     <div
       ref={setNodeRef}
+      data-export-ignore="true"
       onClick={() => {
         if (filmMailSelectedMovie || selectedMovieId) {
           onOpenPassForward?.()
@@ -50,7 +54,7 @@ function FilmMailLauncher({ recommendation, loading, error, onOpenPreview, mailb
           onOpenPreview?.()
         }
       }}
-      className="group fixed right-3 top-3 z-[60] flex cursor-pointer items-center gap-2 rounded-full border border-white/10 bg-slate-950/92 px-3 py-2 text-left shadow-2xl shadow-black/25 ring-1 ring-white/5 backdrop-blur transition hover:border-white/20 hover:bg-slate-950 sm:right-4 sm:top-4 sm:gap-3 sm:px-4"
+      className="le-film-mail-launcher group fixed right-3 top-3 z-[60] flex cursor-pointer items-center gap-2 rounded-full border border-white/10 bg-slate-950/92 px-3 py-2 text-left shadow-2xl shadow-black/25 ring-1 ring-white/5 backdrop-blur transition hover:border-white/20 hover:bg-slate-950 sm:right-4 sm:top-4 sm:gap-3 sm:px-4"
     >
       <div className={`relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border will-change-transform transition-all duration-[450ms] sm:h-10 sm:w-10 ${showOpenBox ? 'border-amber-300/70 bg-amber-300/10 shadow-lg shadow-amber-300/15' : 'border-white/10 bg-white/5'} ${showDragOpenBox ? 'scale-[1.42] -translate-y-2 shadow-[0_0_44px_rgba(251,191,36,0.48)]' : 'scale-110 -translate-y-0.5'}`}>
         {dropFlashMovie && (
