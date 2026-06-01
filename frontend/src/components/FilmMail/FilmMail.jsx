@@ -125,7 +125,7 @@ function FilmMailPassModal({ open, selectedMovie, message, onMessageChange, onCl
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 pb-4 pt-4 sm:px-5 sm:pb-5">
-          {replacementMovie && (
+          {/* {replacementMovie && (
             <div className="mt-4 rounded-2xl border border-rose-400/20 bg-rose-400/10 px-4 py-4 text-sm leading-6 text-rose-50">
               <p className="text-xs font-semibold uppercase tracking-[0.28em] text-rose-200/80">
                 {replacementMatchesCurrentSlot ? 'This will replace your current recommendation, which was' : 'Your latest recommendation was'}
@@ -144,7 +144,7 @@ function FilmMailPassModal({ open, selectedMovie, message, onMessageChange, onCl
                 </div>
               </div>
             </div>
-          )}
+          )} */}
 
           <MailboxDropZone selectedMovie={selectedMovie} />
 

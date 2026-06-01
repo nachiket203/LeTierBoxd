@@ -1573,24 +1573,33 @@ export default function App() {
     header.appendChild(title)
 
     // If there's a film recommendation in the mailbox, include it in the export header
+    // Only show a recommendation in the export if THIS user has chosen one.
     try {
-      const rec = (window.__filmMailSurface || filmMailSurface) || null
-      const visibleRec = (rec && (rec.currentRecommendation || rec.fallbackRecommendation)) || null
-      const selectedRec = visibleRec?.movie || null
-      const passPrefill = (window.__filmMailSelectedMovie || filmMailSelectedMovie) || null
-      const movieForExport = passPrefill || selectedRec
+      const movieForExport =
+        (window.__filmMailSelectedMovie || filmMailSelectedMovie) ?? null
+
       if (movieForExport) {
         const recWrap = document.createElement('div')
-        recWrap.style.cssText = 'margin-left:auto;display:flex;align-items:center;gap:16px'
+        recWrap.style.cssText =
+          'margin-left:auto;display:flex;align-items:center;gap:16px'
+
         const recLabel = document.createElement('div')
-        recLabel.style.cssText = 'font-size:16px;font-weight:800;color:#f6d365;text-transform:none;'
+        recLabel.style.cssText =
+          'font-size:16px;font-weight:800;color:#f6d365;text-transform:none;'
         recLabel.textContent = 'My Recommendation →'
+
         const recImgWrap = document.createElement('div')
-        recImgWrap.style.cssText = 'width:108px;height:162px;overflow:hidden;border-radius:10px;box-shadow:0 10px 26px rgba(0,0,0,0.62)'
+        recImgWrap.style.cssText =
+          'width:108px;height:162px;overflow:hidden;border-radius:10px;box-shadow:0 10px 26px rgba(0,0,0,0.62)'
+
         const recImg = document.createElement('img')
-        recImg.src = movieForExport.posterPath ? `https://image.tmdb.org/t/p/w780${movieForExport.posterPath}` : '/mailbox.svg'
+        recImg.src = movieForExport.posterPath
+          ? `https://image.tmdb.org/t/p/w780${movieForExport.posterPath}`
+          : '/mailbox.svg'
         recImg.alt = movieForExport.title || 'Recommendation'
-        recImg.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block'
+        recImg.style.cssText =
+          'width:100%;height:100%;object-fit:cover;display:block'
+
         recImgWrap.appendChild(recImg)
         recWrap.appendChild(recLabel)
         recWrap.appendChild(recImgWrap)
@@ -1766,7 +1775,6 @@ export default function App() {
     const monthLabel = selectedMonthLabel === 'All year' ? 'All year' : selectedMonthLabel
     return `Check out my Tierbox for ${loggedInYear} (${monthLabel}), ${shareUrl}, if you disagree, make your own.`
   }
-
   async function handleShareBoard() {
     try {
       const response = await createShareLink(buildShareSnapshot())
@@ -2705,10 +2713,10 @@ export default function App() {
 
         {/* Footer */}
         <footer className="mt-10 text-center">
-  <p className="text-sm italic text-slate-400 transition-opacity duration-300">
-    {footerQuote}
-  </p>
-</footer>
+          <p className="text-sm italic text-slate-400 transition-opacity duration-300">
+            {footerQuote}
+          </p>
+        </footer>
         <style>{`
           @keyframes tierbox-border-sweep {
             0% { stroke-dashoffset: 410; opacity: 0; }
