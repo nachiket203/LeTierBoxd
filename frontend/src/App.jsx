@@ -1575,8 +1575,8 @@ export default function App() {
     // If there's a film recommendation in the mailbox, include it in the export header
     // Only show a recommendation in the export if THIS user has chosen one.
     try {
-      const movieForExport = filmMailSurface?.currentRecommendation?.movie || filmMailSelectedMovie || window.__filmMailSelectedMovie || null
-
+      // const movieForExport = filmMailSurface?.currentRecommendation?.movie || filmMailSelectedMovie || window.__filmMailSelectedMovie || null
+      const movieForExport = filmMailSelectedMovie || window.__filmMailSelectedMovie || null
       if (movieForExport) {
         const recWrap = document.createElement('div')
         recWrap.style.cssText =
@@ -1802,22 +1802,44 @@ export default function App() {
     //     } catch (err) { 
     //       console.error('Export styling failed', err) 
     //     }
+// Define a fallback width that we will update dynamically
+    let exportCanvasWidth = 1080;
 
     try {
       await new Promise((resolve) => window.requestAnimationFrame(resolve))
 
-      // 1. Establish strict, absolute dimensions for a perfect HD export
-      const EXPORT_WIDTH = 1080;
-      const LABEL_WIDTH = 148;
-      const POSTER_WIDTH = 80; // Perfectly fits 10 wide + gaps
-      const GAP = 8;
+      // 1. Calculate dynamic width based on your actual longest row!
+      const tracks = Array.from(clone.querySelectorAll('[data-tier-track]'));
+      const unrankedTrack = clone.querySelector('.unranked-pool > div > div:last-child');
+      
+      let maxPosters = 0;
+      tracks.forEach(track => {
+        const count = track.querySelectorAll('.movie-poster').length;
+        if (count > maxPosters) maxPosters = count;
+      });
+      if (unrankedTrack) {
+        const count = unrankedTrack.querySelectorAll('.movie-poster').length;
+        if (count > maxPosters) maxPosters = count;
+      }
 
-      // 2. Lock the absolute wrapper with !important to defeat Tailwind
+      // If board is empty, default to at least 3 wide for aesthetics
+      const POSTERS_PER_ROW = Math.max(6, Math.min(maxPosters, 10));
+      
+      const LABEL_WIDTH = 148;
+      const POSTER_WIDTH = 88; // Match the standard desktop size
+      const GAP = 8;
+      const PADDING = 16; // 8px left + 8px right (p-2)
+
+      const trackWidth = (POSTERS_PER_ROW * POSTER_WIDTH) + ((POSTERS_PER_ROW - 1) * GAP) + PADDING;
+      const boardWidth = LABEL_WIDTH + trackWidth + 2; // +2 for board borders
+      exportCanvasWidth = boardWidth + 48; // 24px padding on each side for the final image
+
+      // 2. Lock the absolute wrapper to our perfect shrink-wrapped dimensions
       clone.style.cssText = `
         display: block !important;
-        width: ${EXPORT_WIDTH}px !important;
-        min-width: ${EXPORT_WIDTH}px !important;
-        max-width: ${EXPORT_WIDTH}px !important;
+        width: ${exportCanvasWidth}px !important;
+        min-width: ${exportCanvasWidth}px !important;
+        max-width: ${exportCanvasWidth}px !important;
         margin: 0 auto !important;
         background-color: #050816 !important;
         padding: 24px !important;
@@ -1830,7 +1852,7 @@ export default function App() {
           display: flex !important;
           align-items: center !important;
           gap: 18px !important;
-          padding: 16px 22px !important;
+          padding: 16px 0 !important;
           color: white !important;
           margin-bottom: 24px !important;
           width: 100% !important;
@@ -1841,7 +1863,11 @@ export default function App() {
       if (boardClone) {
         boardClone.style.cssText = `
           display: block !important;
-          width: 100% !important;
+          width: ${boardWidth}px !important;
+          box-sizing: border-box !important;
+          border: 1px solid rgba(255,255,255,0.1) !important;
+          border-radius: 16px !important;
+          overflow: hidden !important;
         `;
       }
 
@@ -1857,8 +1883,7 @@ export default function App() {
 
         const label = row.firstElementChild;
         if (label) {
-          // Preserve the original background color from the element
-          const bg = label.style.background || label.style.backgroundColor;
+          const bg = label.style.background || label.style.backgroundColor || '';
           label.style.cssText = `
             width: ${LABEL_WIDTH}px !important;
             min-width: ${LABEL_WIDTH}px !important;
@@ -1875,13 +1900,17 @@ export default function App() {
         const track = row.querySelector('[data-tier-track]');
         if (track) {
           track.style.cssText = `
-            flex: 1 !important;
+            width: ${trackWidth}px !important;
+            min-width: ${trackWidth}px !important;
+            max-width: ${trackWidth}px !important;
+            flex: none !important;
             display: flex !important;
             flex-wrap: wrap !important;
             gap: ${GAP}px !important;
-            padding: 16px !important;
+            padding: 8px !important;
             box-sizing: border-box !important;
             background-color: transparent !important;
+            align-content: flex-start !important;
           `;
         }
       });
@@ -1904,26 +1933,28 @@ export default function App() {
             height: 100% !important;
             object-fit: cover !important;
             border-radius: 8px !important;
+            display: block !important;
           `;
         }
       });
 
-      // 5. Lock the Unranked Pool
+      // 5. Lock the Unranked Pool to match exactly
       const unrankedContainer = clone.querySelector('.unranked-pool > div');
       if (unrankedContainer) {
         unrankedContainer.style.cssText = `
-          width: 100% !important;
+          width: ${boardWidth}px !important;
           margin-top: 24px !important;
-          padding: 16px !important;
+          padding: 8px !important;
           box-sizing: border-box !important;
+          border: 1px dashed rgba(255,255,255,0.08) !important;
+          border-radius: 1rem !important;
         `;
-        const track = unrankedContainer.querySelector('div:last-child');
-        if (track) {
-          track.style.cssText = `
+        if (unrankedTrack) {
+          unrankedTrack.style.cssText = `
             display: flex !important;
             flex-wrap: wrap !important;
             gap: ${GAP}px !important;
-            justify-content: center !important;
+            justify-content: flex-start !important;
           `;
         }
       }
@@ -1986,7 +2017,7 @@ export default function App() {
         cacheBust: true,
         pixelRatio: 2,
         backgroundColor: '#050816',
-        width: 1080, // FORCE canvas width to match our absolute layout
+        width: exportCanvasWidth, // <--- UPDATE THIS LINE
         style: { margin: '0' },
         filter: (node) => !(node instanceof Element && node.getAttribute('data-export-ignore') === 'true'),
       })
@@ -2055,26 +2086,56 @@ export default function App() {
     }
   }
 
+  // function openFilmMailPassForward() {
+  //   setFilmMailPassError('')
+  //   setFilmMailPreviewOpen(false)
+  //   try {
+  //     // If there's a selected movie in the tier store (mobile tap), prefill the mail dialog
+  //     // eslint-disable-next-line global-require
+  //     const { selectedMovieId, tierMovies, unranked } = require('./store/tierStore').useTierStore.getState()
+  //     if (!filmMailSelectedMovie && selectedMovieId) {
+  //       let movie = null
+  //       for (const t of Object.keys(tierMovies || {})) {
+  //         const found = (tierMovies[t] || []).find(m => m.tmdbId === selectedMovieId)
+  //         if (found) { movie = found; break }
+  //       }
+  //       if (!movie) {
+  //         const found = (unranked || []).find(m => m.tmdbId === selectedMovieId)
+  //         if (found) movie = found
+  //       }
+  //       if (movie) setFilmMailSelectedMovie(movie)
+  //     }
+  //   } catch { }
+
+  //   setFilmMailPassOpen(true)
+  // }
   function openFilmMailPassForward() {
     setFilmMailPassError('')
     setFilmMailPreviewOpen(false)
-    try {
-      // If there's a selected movie in the tier store (mobile tap), prefill the mail dialog
-      // eslint-disable-next-line global-require
-      const { selectedMovieId, tierMovies, unranked } = require('./store/tierStore').useTierStore.getState()
-      if (!filmMailSelectedMovie && selectedMovieId) {
-        let movie = null
-        for (const t of Object.keys(tierMovies || {})) {
-          const found = (tierMovies[t] || []).find(m => m.tmdbId === selectedMovieId)
-          if (found) { movie = found; break }
-        }
-        if (!movie) {
-          const found = (unranked || []).find(m => m.tmdbId === selectedMovieId)
-          if (found) movie = found
-        }
-        if (movie) setFilmMailSelectedMovie(movie)
+    
+    // We already have selectedMovieId, tierMovies, and unranked in scope!
+    if (!filmMailSelectedMovie && selectedMovieId) {
+      let movie = null
+      
+      // Look for the movie in the tiers
+      for (const t of Object.keys(tierMovies || {})) {
+        const found = (tierMovies[t] || []).find(m => m.tmdbId === selectedMovieId)
+        if (found) { movie = found; break }
       }
-    } catch { }
+      
+      // Look for the movie in the unranked pool
+      if (!movie) {
+        const found = (unranked || []).find(m => m.tmdbId === selectedMovieId)
+        if (found) movie = found
+      }
+      
+      if (movie) {
+        setFilmMailSelectedMovie(movie)
+        // Clean up the UI by removing the white selection ring from the board
+        window.__filmMailSelectedMovie = movie
+        useTierStore.getState().selectMovie(null)
+      }
+    }
 
     setFilmMailPassOpen(true)
   }
@@ -2099,11 +2160,11 @@ export default function App() {
     }
   }
 
-  function handleFilmMailMovieDrop(movie) {
+function handleFilmMailMovieDrop(movie) {
     setFilmMailSelectedMovie(movie)
+    window.__filmMailSelectedMovie = movie // <-- ADD THIS
     setFilmMailPassError('')
     setFilmMailPreviewOpen(false)
-
     if (filmMailDropOpenTimerRef.current) {
       window.clearTimeout(filmMailDropOpenTimerRef.current)
       filmMailDropOpenTimerRef.current = null
@@ -2128,6 +2189,7 @@ export default function App() {
 
   function handleClearFilmMailMovie() {
     setFilmMailSelectedMovie(null)
+    window.__filmMailSelectedMovie = null
     setFilmMailPassError('')
   }
 
@@ -2193,6 +2255,7 @@ export default function App() {
       setFilmMailMailboxItems([])
       setFilmMailMailboxIndex(0)
       setFilmMailMailboxError(error instanceof Error ? error.message : 'Could not open the mailbox.')
+      window.__filmMailSelectedMovie = null // <-- ADD THIS
       setFilmMailMailboxOpen(true)
     }
   }
