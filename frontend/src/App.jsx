@@ -749,7 +749,8 @@ export default function App() {
   const [futurePickIndex, setFuturePickIndex] = useState(0)
   const [sourceTitle, setSourceTitle] = useState(() => initialSnapshot?.sourceTitle || '')
   const [sourceUsername, setSourceUsername] = useState(() => initialSnapshot?.sourceUsername || '')
-  const [boardHeading, setBoardHeading] = useState('')
+  // const [boardHeading, setBoardHeading] = useState('')
+  const [boardHeading, setBoardHeading] = useState(() => initialSnapshot?.boardHeading || '')
   const [shareMessage, setShareMessage] = useState('')
   const [sharePromptOpen, setSharePromptOpen] = useState(false)
   const [filmMailSurface, setFilmMailSurface] = useState(null)
@@ -872,7 +873,12 @@ export default function App() {
         setStalled(false)
         setShowNeoReward(false)
         setPillsPageHit(false)
-        headingDirtyRef.current = false
+        if (snapshot.boardHeading) {
+          setBoardHeading(snapshot.boardHeading)
+          headingDirtyRef.current = true // Tells the app not to overwrite it!
+        } else {
+          headingDirtyRef.current = false
+        }
         initialBoardRef.current = board
         initialScreenRef.current = 'tierbox'
 
@@ -1244,6 +1250,7 @@ export default function App() {
       watchedMonth,
       listUrl,
       sourceUsername,
+      boardHeading: headingDirtyRef.current ? boardHeading : '', // <-- ADD THIS LINE,
       board: boardSnapshot,
     })
   }, [screen, selectedTemplate, sourceMode, loggedInYear, watchedMonth, listUrl, sourceUsername, tierList, tierMovies, unranked, isEditing, selectedMovieId])
@@ -1480,7 +1487,8 @@ export default function App() {
       return sourceTitle.trim() || extractListNameFromUrl(listUrl)
     }
 
-    return extractUsernameFromRaw(exportFile?.name || 'letterboxd')
+    // return extractUsernameFromRaw(exportFile?.name || 'letterboxd')
+    return sourceUsername || extractUsernameFromRaw(exportFile?.name || 'letterboxd')
   }
 
   function getExportHeading() {
@@ -1509,6 +1517,7 @@ export default function App() {
       listUrl,
       sourceTitle,
       sourceUsername,
+      boardHeading,
       board: {
         tierList,
         tierMovies,
@@ -2534,6 +2543,7 @@ function handleFilmMailMovieDrop(movie) {
                   <div className="le-tierboard-export-surface">
                     <TierBoard
                       templateId={selectedTemplate}
+                      sourceMode={sourceMode} /* <-- ADD THIS LINE */
                       onBack={resetToHome}
                       onShare={handleShareBoard}
                       shareMessage={shareMessage}
@@ -2717,20 +2727,21 @@ function handleFilmMailMovieDrop(movie) {
 
               <div className="mt-4 rounded-2xl border border-sky-400/20 bg-sky-400/8 px-3 py-3 text-[12px] leading-5 text-sky-200/80 sm:mt-6 sm:px-4 sm:text-sm sm:leading-6">
                 <span className="font-semibold text-sky-300">
-                  Best route :
+                  Best route (Phone Users):
                 </span>{' '}
-                Letterboxd’s app can be flaky when you try to export data. Use the button below to sign in, then use the
-                download button on the right to grab the file directly.
+                Letterboxd’s app can be flaky when you try to export data. Press and hold the button below and open in new tab to sign in, then use the
+                'Download your Letterboxd export' button to grab the file directly.
                 {/* That is the most reliable path. */}
 
                 <div className="mt-4">
                   <a
-                    href="https://letterboxd.com/sign-in/"
+                    href="https://letterboxd.com/"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center justify-center rounded-xl bg-amber-400 px-4 py-2 font-semibold text-slate-950 transition hover:bg-amber-300"
                   >
-                    Open Letterboxd Login →
+                    Open Letterboxd Login <br />
+                     {/* (Open in new tab) */}
                   </a>
                 </div>
               </div>

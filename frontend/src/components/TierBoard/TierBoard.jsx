@@ -23,6 +23,7 @@ export default function TierBoard({
   sharePromptOpen,
   onSharePromptChoice,
   showFilmMail = true,
+  sourceMode, // <-- ADD THIS LINE HERE
   filmMailSurface,
   filmMailLoading,
   filmMailError,
@@ -53,7 +54,7 @@ export default function TierBoard({
   filmMailDropFlashMovie,
   filmMailHiddenMovieId,
 }) {
-  const { tierList, tierMovies, unranked, moveMovie, reorderTiers, addTier, isEditing, toggleEditing } = useTierStore()
+  const { tierList, tierMovies, unranked, moveMovie, reorderTiers, addTier, showRatings, toggleRatings, isEditing, toggleEditing } = useTierStore()
   const { selectedMovieId } = useTierStore()
   const [activeMovie, setActiveMovie] = useState(null)
   const [filmMailDraggingMovieId, setFilmMailDraggingMovieId] = useState(null)
@@ -241,7 +242,7 @@ const exactTrackWidth = 16 + (POSTERS_PER_ROW * 88) + ((POSTERS_PER_ROW - 1) * 8
           <p data-export-ignore="true" className="le-mobile-export-tip mt-3 text-sm text-gray-400">Tap a movie, then tap a tier name to place it.</p>
         )}
 
-        <div className="le-edit-controls mt-3 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-start">
+        {/* <div className="le-edit-controls mt-3 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-start">
           <button
             onClick={toggleEditing}
             className={`min-h-11 w-full rounded-xl border px-4 py-2 text-sm font-semibold transition-colors sm:w-auto ${isEditing
@@ -258,6 +259,59 @@ const exactTrackWidth = 16 + (POSTERS_PER_ROW * 88) + ((POSTERS_PER_ROW - 1) * 8
           >
             Switch templates
           </button>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleRatings}
+              className={`min-h-11 w-full rounded-xl border px-4 py-2 text-sm font-semibold transition-colors sm:w-auto ${showRatings ? 'border-amber-400/50 bg-amber-400/10 text-amber-300' : 'border-white/15 bg-white/5 text-slate-100 hover:bg-white/10'}`}
+            >
+              {showRatings ? '⭐ Hide Ratings' : '⭐ Show Ratings'}
+            </button>
+            <span className="text-xs text-slate-400 text-center sm:text-left">
+              (Tip: Keep 'em hidden. It's more fun that way!)
+            </span>
+          </div>
+        </div> */}
+        <div className="le-edit-controls mt-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-3">
+          
+          {/* Row of 3 buttons forced horizontal on mobile */}
+          <div className="flex flex-row items-center gap-2 w-full sm:w-auto">
+            <button
+              onClick={toggleEditing}
+              className={`flex-1 sm:flex-none min-h-11 rounded-xl border px-2 py-2 sm:px-4 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${isEditing
+                  ? 'bg-green-600 border-green-500 text-white'
+                  : 'border-gray-600 text-gray-300 hover:text-white hover:border-gray-400'
+                }`}
+            >
+              {isEditing ? '✓ Done' : '✏️ Edit Tiers'}
+            </button>
+            
+            <button
+              type="button"
+              onClick={onSwitchTemplates}
+              className="flex-1 sm:flex-none min-h-11 rounded-xl border border-white/15 bg-white/5 px-2 py-2 sm:px-4 text-xs sm:text-sm font-semibold whitespace-nowrap text-slate-100 transition hover:bg-white/10"
+            >
+              Templates
+            </button>
+
+            {/* WRAP THE BUTTON IN THIS CHECK */}
+            {sourceMode === 'export' && (
+              <button
+                type="button"
+                onClick={toggleRatings}
+                className={`flex-1 sm:flex-none min-h-11 rounded-xl border px-2 py-2 sm:px-4 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${showRatings ? 'border-amber-400/50 bg-amber-400/10 text-amber-300' : 'border-white/15 bg-white/5 text-slate-100 hover:bg-white/10'}`}
+              >
+                {showRatings ? '⭐ Hide' : '⭐ Ratings'}
+              </button>
+            )}
+          </div>
+
+          {/* The tip text sits neatly underneath on mobile, inline on desktop */}
+          {sourceMode === 'export' && (
+            <span className="text-xs text-slate-400 text-center sm:text-left mt-1 sm:mt-0">
+              (Tip: Keep 'em hidden. It's more fun that way!)
+            </span>
+          )}
         </div>
 
         <div 

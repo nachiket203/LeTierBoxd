@@ -42,7 +42,7 @@ function PosterImage({ movie, isOverlay = false }) {
 
 export default function MoviePoster({ movie, isOverlay = false }) {
   // 1. Destructure moveMovie, tierMovies, and unranked
-  const { selectedMovieId, selectMovie, isEditing, tierMovies, unranked, moveMovie } = useTierStore()
+  const { selectedMovieId, selectMovie, isEditing, tierMovies, unranked, moveMovie, showRatings } = useTierStore()
   const isMobile = useMobile()
   const isSelected = selectedMovieId === movie.tmdbId
 
@@ -107,17 +107,40 @@ export default function MoviePoster({ movie, isOverlay = false }) {
       )}
 
       {!isMobile && !isEditing && (
-        <div className="absolute inset-0 bg-black/70 opacity-0 hover:opacity-100 transition-opacity rounded flex items-end p-1">
-          <p className="text-white text-xs leading-tight line-clamp-2">{movie.title}</p>
+        <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/60 to-black/10 opacity-0 hover:opacity-100 transition-opacity duration-200 rounded flex flex-col justify-end p-2 pb-1.5">
+          <p className="text-white text-[11px] font-medium leading-tight line-clamp-2 drop-shadow-md">
+            {movie.title}
+          </p>
+          
+          {/* FIX: Look for user_rating (with the underscore) to match the Python backend! */}
+          {showRatings && movie.user_rating && (
+            <p className="text-amber-400 text-[12px] mt-0.5 tracking-[0.1em] drop-shadow-md">
+              {'★'.repeat(Math.floor(movie.user_rating))}
+              {movie.user_rating % 1 !== 0 ? '½' : ''}
+            </p>
+          )}
         </div>
       )}
 
       {isMobile && isSelected && !isEditing && (
         <div 
           data-export-ignore="true" 
-          className="absolute inset-0 bg-white/20 rounded flex items-center justify-center"
+          className="absolute inset-0 rounded overflow-hidden"
         >
-          <span className="text-white text-lg">✓</span>
+          {/* 1. The selection tint and checkmark */}
+          <div className="absolute inset-0 bg-white/20 flex items-center justify-center">
+            <span className="text-white text-2xl drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">✓</span>
+          </div>
+
+          {/* 2. The stars at the bottom (if a rating exists) */}
+          { showRatings && movie.user_rating && (
+            <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/95 via-black/50 to-transparent pt-6 pb-1.5 flex justify-center">
+              <p className="text-amber-400 text-[12px] tracking-[0.1em] drop-shadow-md">
+                {'★'.repeat(Math.floor(movie.user_rating))}
+                {movie.user_rating % 1 !== 0 ? '½' : ''}
+              </p>
+            </div>
+          )}
         </div>
       )}
     </div>

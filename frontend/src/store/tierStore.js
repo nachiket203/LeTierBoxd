@@ -20,6 +20,8 @@ function getList(state, id) {
 export const useTierStore = create((set) => ({
   isEditing: false,
   toggleEditing: () => set((state) => ({ isEditing: !state.isEditing })),
+  showRatings: false, // Default to false for more fun!
+  toggleRatings: () => set((state) => ({ showRatings: !state.showRatings })),
   tierList: DEFAULT_TIERS,
   tierMovies: Object.fromEntries(DEFAULT_TIERS.map(t => [t.id, []])),
   unranked: [],
