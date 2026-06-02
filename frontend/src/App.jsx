@@ -1575,8 +1575,7 @@ export default function App() {
     // If there's a film recommendation in the mailbox, include it in the export header
     // Only show a recommendation in the export if THIS user has chosen one.
     try {
-      const movieForExport =
-        (window.__filmMailSelectedMovie || filmMailSelectedMovie) ?? null
+      const movieForExport = filmMailSurface?.currentRecommendation?.movie || filmMailSelectedMovie || window.__filmMailSelectedMovie || null
 
       if (movieForExport) {
         const recWrap = document.createElement('div')
@@ -1661,60 +1660,149 @@ export default function App() {
     offscreen.appendChild(clone)
     document.body.appendChild(offscreen)
 
-    try {
+    // try {
+    //   await new Promise((resolve) => window.requestAnimationFrame(resolve))
+    //   const posterTracks = Array.from(clone.querySelectorAll('[class*="overflow-x-auto"], [class*="flex-nowrap"], [class*="sm:flex-wrap"]'))
+    //   let widestRow = 0
+
+    //   posterTracks.forEach((track) => {
+    //     const row = track.parentElement
+    //     if (!row) return
+
+    //     const labelEl = row.firstElementChild
+    //     const labelWidth = Math.ceil(labelEl?.getBoundingClientRect?.().width || labelEl?.offsetWidth || 0) || 120
+    //     const posterCount = track.querySelectorAll('.movie-poster').length
+    //     const visiblePosterCount = Math.min(posterCount, 10)
+    //     const posterWidth = 112
+    //     const posterGap = 8
+    //     const posterTrackPaddingX = 16
+    //     const trackWidth = visiblePosterCount > 0
+    //       ? (visiblePosterCount * posterWidth) + ((visiblePosterCount - 1) * posterGap) + posterTrackPaddingX
+    //       : posterTrackPaddingX
+
+    //     track.style.flex = 'none'
+    //     track.style.width = `${trackWidth}px`
+    //     track.style.maxWidth = `${trackWidth}px`
+    //     track.style.minWidth = `${trackWidth}px`
+    //     track.style.overflowX = 'visible'
+    //     track.style.overflowY = 'hidden'
+
+    //     const rowWidth = labelWidth + trackWidth
+    //     row.style.flex = 'none'
+    //     row.style.width = `${rowWidth}px`
+    //     row.style.maxWidth = `${rowWidth}px`
+    //     row.style.minWidth = `${rowWidth}px`
+    //     row.style.alignSelf = 'flex-start'
+    //     if (rowWidth > widestRow) widestRow = rowWidth
+    //   })
+
+    //   const headerWidth = Math.ceil(header.getBoundingClientRect?.().width || header.offsetWidth || 0)
+    //   const contentWidth = Math.max(widestRow, headerWidth)
+    //   const wrapperPaddingX = 36
+    //   const finalWidth = contentWidth + wrapperPaddingX
+
+    //   clone.style.display = 'inline-block'
+    //   clone.style.width = `${finalWidth}px`
+    //   clone.style.maxWidth = `${finalWidth}px`
+    //   clone.style.margin = '0 auto'
+    //   clone.style.boxSizing = 'border-box'
+    //   clone.style.backgroundColor = '#050816'
+    //   clone.style.padding = '18px'
+    //   clone.style.overflow = 'hidden'
+    //   header.style.marginBottom = '12px'
+    //   boardClone.style.width = 'fit-content'
+    //   boardClone.style.maxWidth = 'none'
+    // } catch { }
+try {
       await new Promise((resolve) => window.requestAnimationFrame(resolve))
       const posterTracks = Array.from(clone.querySelectorAll('[class*="overflow-x-auto"], [class*="flex-nowrap"], [class*="sm:flex-wrap"]'))
       let widestRow = 0
+
+      // 1. Permanently lock the export to exactly 10 posters wide
+      const POSTERS_PER_ROW = 10
+      const posterWidth = 112
+      const posterGap = 8
+      const posterTrackPaddingX = 16
+      const fixedTrackWidth = (POSTERS_PER_ROW * posterWidth) + ((POSTERS_PER_ROW - 1) * posterGap) + posterTrackPaddingX
 
       posterTracks.forEach((track) => {
         const row = track.parentElement
         if (!row) return
 
         const labelEl = row.firstElementChild
-        const labelWidth = Math.ceil(labelEl?.getBoundingClientRect?.().width || labelEl?.offsetWidth || 0) || 120
-        const posterCount = track.querySelectorAll('.movie-poster').length
-        const visiblePosterCount = Math.min(posterCount, 10)
-        const posterWidth = 112
-        const posterGap = 8
-        const posterTrackPaddingX = 16
-        const trackWidth = visiblePosterCount > 0
-          ? (visiblePosterCount * posterWidth) + ((visiblePosterCount - 1) * posterGap) + posterTrackPaddingX
-          : posterTrackPaddingX
+        
+        // 2. Lock the label width to exactly 148px (the max desktop size)
+        const labelWidth = 148
+        if (labelEl) {
+          labelEl.style.width = `${labelWidth}px`
+          labelEl.style.minWidth = `${labelWidth}px`
+          labelEl.style.maxWidth = `${labelWidth}px`
+          labelEl.style.flex = 'none'
+        }
 
+        // 3. Apply the fixed, wide track width
         track.style.flex = 'none'
-        track.style.width = `${trackWidth}px`
-        track.style.maxWidth = `${trackWidth}px`
-        track.style.minWidth = `${trackWidth}px`
+        track.style.width = `${fixedTrackWidth}px`
+        track.style.maxWidth = `${fixedTrackWidth}px`
+        track.style.minWidth = `${fixedTrackWidth}px`
         track.style.overflowX = 'visible'
         track.style.overflowY = 'hidden'
 
-        const rowWidth = labelWidth + trackWidth
+        const rowWidth = labelWidth + fixedTrackWidth
         row.style.flex = 'none'
         row.style.width = `${rowWidth}px`
         row.style.maxWidth = `${rowWidth}px`
         row.style.minWidth = `${rowWidth}px`
         row.style.alignSelf = 'flex-start'
+        
         if (rowWidth > widestRow) widestRow = rowWidth
       })
 
-      const headerWidth = Math.ceil(header.getBoundingClientRect?.().width || header.offsetWidth || 0)
-      const contentWidth = Math.max(widestRow, headerWidth)
+      // 4. Force the container to match the exact mathematical width
+      const contentWidth = widestRow
       const wrapperPaddingX = 36
       const finalWidth = contentWidth + wrapperPaddingX
 
       clone.style.display = 'inline-block'
       clone.style.width = `${finalWidth}px`
       clone.style.maxWidth = `${finalWidth}px`
+      clone.style.minWidth = `${finalWidth}px` 
       clone.style.margin = '0 auto'
       clone.style.boxSizing = 'border-box'
       clone.style.backgroundColor = '#050816'
       clone.style.padding = '18px'
       clone.style.overflow = 'hidden'
+      
+      // 5. Ensure the header and board stretch cleanly to the exact same edges
       header.style.marginBottom = '12px'
-      boardClone.style.width = 'fit-content'
+      header.style.width = '100%'
+      header.style.boxSizing = 'border-box'
+      
+      boardClone.style.width = '100%' // Forces the board border to align with the header
       boardClone.style.maxWidth = 'none'
     } catch { }
-
+    // const inlineRestore = await (async () => {
+    //   const imgs = Array.from(clone.querySelectorAll('img'))
+    //   const replaced = []
+    //   await Promise.all(imgs.map(async (img) => {
+    //     try {
+    //       const src = img.src
+    //       if (!src || src.startsWith('data:')) return
+    //       const res = await fetch(src, { mode: 'cors', cache: 'force-cache' })
+    //       if (!res.ok) return
+    //       const blob = await res.blob()
+    //       const dataUrl = await new Promise((resolve, reject) => {
+    //         const reader = new FileReader()
+    //         reader.onloadend = () => resolve(reader.result)
+    //         reader.onerror = reject
+    //         reader.readAsDataURL(blob)
+    //       })
+    //       replaced.push({ img, orig: src })
+    //       img.src = dataUrl
+    //     } catch { }
+    //   }))
+    //   return () => replaced.forEach(({ img, orig }) => { img.src = orig })
+    // })()
     const inlineRestore = await (async () => {
       const imgs = Array.from(clone.querySelectorAll('img'))
       const replaced = []
@@ -1722,7 +1810,11 @@ export default function App() {
         try {
           const src = img.src
           if (!src || src.startsWith('data:')) return
-          const res = await fetch(src, { mode: 'cors', cache: 'force-cache' })
+          
+          // FIX: Add the cache buster and remove force-cache
+          const corsUrl = src + (src.includes('?') ? '&' : '?') + 'export=true'
+          const res = await fetch(corsUrl, { mode: 'cors' })
+          
           if (!res.ok) return
           const blob = await res.blob()
           const dataUrl = await new Promise((resolve, reject) => {
