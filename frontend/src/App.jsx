@@ -1661,39 +1661,101 @@ export default function App() {
     offscreen.appendChild(clone)
     document.body.appendChild(offscreen)
 
+    // try {
+    //   await new Promise((resolve) => window.requestAnimationFrame(resolve))
+    //   const posterTracks = Array.from(clone.querySelectorAll('[class*="overflow-x-auto"], [class*="flex-nowrap"], [class*="sm:flex-wrap"]'))
+    //   let widestRow = 0
+
+    //   posterTracks.forEach((track) => {
+    //     const row = track.parentElement
+    //     if (!row) return
+
+    //     const labelEl = row.firstElementChild
+    //     const labelWidth = Math.ceil(labelEl?.getBoundingClientRect?.().width || labelEl?.offsetWidth || 0) || 120
+    //     const posterCount = track.querySelectorAll('.movie-poster').length
+    //     const visiblePosterCount = Math.min(posterCount, 8)
+    //     const posterWidth = 112
+    //     const posterGap = 8
+    //     const posterTrackPaddingX = 16
+    //     const trackWidth = visiblePosterCount > 0
+    //       ? (visiblePosterCount * posterWidth) + ((visiblePosterCount - 1) * posterGap) + posterTrackPaddingX
+    //       : posterTrackPaddingX
+
+    //     track.style.flex = 'none'
+    //     track.style.width = `${trackWidth}px`
+    //     track.style.maxWidth = `${trackWidth}px`
+    //     track.style.minWidth = `${trackWidth}px`
+    //     track.style.overflowX = 'visible'
+    //     track.style.overflowY = 'hidden'
+
+    //     const rowWidth = labelWidth + trackWidth
+    //     row.style.flex = 'none'
+    //     row.style.width = `${rowWidth}px`
+    //     row.style.maxWidth = `${rowWidth}px`
+    //     row.style.minWidth = `${rowWidth}px`
+    //     row.style.alignSelf = 'flex-start'
+    //     if (rowWidth > widestRow) widestRow = rowWidth
+    //   })
+
+    //   const headerWidth = Math.ceil(header.getBoundingClientRect?.().width || header.offsetWidth || 0)
+    //   const contentWidth = Math.max(widestRow, headerWidth)
+    //   const wrapperPaddingX = 36
+    //   const finalWidth = contentWidth + wrapperPaddingX
+
+    //   clone.style.display = 'inline-block'
+    //   clone.style.width = `${finalWidth}px`
+    //   clone.style.maxWidth = `${finalWidth}px`
+    //   clone.style.margin = '0 auto'
+    //   clone.style.boxSizing = 'border-box'
+    //   clone.style.backgroundColor = '#050816'
+    //   clone.style.padding = '18px'
+    //   clone.style.overflow = 'hidden'
+    //   header.style.marginBottom = '12px'
+    //   boardClone.style.width = 'fit-content'
+    //   boardClone.style.maxWidth = 'none'
+    // } catch { }
     try {
       await new Promise((resolve) => window.requestAnimationFrame(resolve))
       const posterTracks = Array.from(clone.querySelectorAll('[class*="overflow-x-auto"], [class*="flex-nowrap"], [class*="sm:flex-wrap"]'))
       let widestRow = 0
+
+      // 1. Lock the export to exactly 10 posters wide so it never shrinks
+      const POSTERS_PER_ROW = 10
+      const posterWidth = 112
+      const posterGap = 8
+      const posterTrackPaddingX = 16
+      const fixedTrackWidth = (POSTERS_PER_ROW * posterWidth) + ((POSTERS_PER_ROW - 1) * posterGap) + posterTrackPaddingX
 
       posterTracks.forEach((track) => {
         const row = track.parentElement
         if (!row) return
 
         const labelEl = row.firstElementChild
-        const labelWidth = Math.ceil(labelEl?.getBoundingClientRect?.().width || labelEl?.offsetWidth || 0) || 120
-        const posterCount = track.querySelectorAll('.movie-poster').length
-        const visiblePosterCount = Math.min(posterCount, 10)
-        const posterWidth = 112
-        const posterGap = 8
-        const posterTrackPaddingX = 16
-        const trackWidth = visiblePosterCount > 0
-          ? (visiblePosterCount * posterWidth) + ((visiblePosterCount - 1) * posterGap) + posterTrackPaddingX
-          : posterTrackPaddingX
+        
+        // 2. Lock the label width to exactly 148px (desktop size)
+        const labelWidth = 148
+        if (labelEl) {
+          labelEl.style.width = `${labelWidth}px`
+          labelEl.style.minWidth = `${labelWidth}px`
+          labelEl.style.maxWidth = `${labelWidth}px`
+          labelEl.style.flex = 'none'
+        }
 
+        // 3. Apply the fixed, wide track width
         track.style.flex = 'none'
-        track.style.width = `${trackWidth}px`
-        track.style.maxWidth = `${trackWidth}px`
-        track.style.minWidth = `${trackWidth}px`
+        track.style.width = `${fixedTrackWidth}px`
+        track.style.maxWidth = `${fixedTrackWidth}px`
+        track.style.minWidth = `${fixedTrackWidth}px`
         track.style.overflowX = 'visible'
         track.style.overflowY = 'hidden'
 
-        const rowWidth = labelWidth + trackWidth
+        const rowWidth = labelWidth + fixedTrackWidth
         row.style.flex = 'none'
         row.style.width = `${rowWidth}px`
         row.style.maxWidth = `${rowWidth}px`
         row.style.minWidth = `${rowWidth}px`
         row.style.alignSelf = 'flex-start'
+        
         if (rowWidth > widestRow) widestRow = rowWidth
       })
 
@@ -1710,9 +1772,19 @@ export default function App() {
       clone.style.backgroundColor = '#050816'
       clone.style.padding = '18px'
       clone.style.overflow = 'hidden'
+      
+      // Ensure the header stretches cleanly to match the new wide board
       header.style.marginBottom = '12px'
+      header.style.width = '100%'
+      header.style.boxSizing = 'border-box'
+      
       boardClone.style.width = 'fit-content'
       boardClone.style.maxWidth = 'none'
+
+      // 4. Strip out any mobile selection styling before generating the image
+      Array.from(clone.querySelectorAll('.ring-2.ring-white')).forEach(el => {
+        el.classList.remove('ring-2', 'ring-white', 'scale-105')
+      })
     } catch { }
 
     const inlineRestore = await (async () => {
@@ -1723,7 +1795,9 @@ export default function App() {
           const src = img.src
           if (!src || src.startsWith('data:')) return
           const res = await fetch(src, { mode: 'cors', cache: 'force-cache' })
+          
           if (!res.ok) return
+
           const blob = await res.blob()
           const dataUrl = await new Promise((resolve, reject) => {
             const reader = new FileReader()
@@ -1813,10 +1887,10 @@ export default function App() {
   function openFilmMailPassForward() {
     setFilmMailPassError('')
     setFilmMailPreviewOpen(false)
-    try {
-      // If there's a selected movie in the tier store (mobile tap), prefill the mail dialog
-      // eslint-disable-next-line global-require
-      const { selectedMovieId, tierMovies, unranked } = require('./store/tierStore').useTierStore.getState()
+   try {
+      // FIX: Use the already-imported useTierStore instead of a dynamic require
+      const { selectedMovieId, tierMovies, unranked } = useTierStore.getState()
+      
       if (!filmMailSelectedMovie && selectedMovieId) {
         let movie = null
         for (const t of Object.keys(tierMovies || {})) {
@@ -1829,7 +1903,9 @@ export default function App() {
         }
         if (movie) setFilmMailSelectedMovie(movie)
       }
-    } catch { }
+    } catch (error) { 
+      console.error("Failed to set mail movie:", error)
+    }
 
     setFilmMailPassOpen(true)
   }
@@ -2409,15 +2485,15 @@ export default function App() {
 
               <div className="mt-4 rounded-2xl border border-sky-400/20 bg-sky-400/8 px-3 py-3 text-[12px] leading-5 text-sky-200/80 sm:mt-6 sm:px-4 sm:text-sm sm:leading-6">
                 <span className="font-semibold text-sky-300">
-                  Best route :
+                  Best route (Phone users):
                 </span>{' '}
-                Letterboxd’s app can be flaky when you try to export data. Use the button below to sign in, then use the
-                download button on the right to grab the file directly.
+                Letterboxd’s app can be flaky when you try to export data. Hold the button below and open in new tab, and sign in to Letterboxd. Then use the 
+                'Download your Letterboxd export' button to grab the export directly.
                 {/* That is the most reliable path. */}
 
                 <div className="mt-4">
                   <a
-                    href="https://letterboxd.com/sign-in/"
+                    href="https://letterboxd.com/"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center justify-center rounded-xl bg-amber-400 px-4 py-2 font-semibold text-slate-950 transition hover:bg-amber-300"
