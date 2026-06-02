@@ -1713,74 +1713,225 @@ export default function App() {
     //   boardClone.style.width = 'fit-content'
     //   boardClone.style.maxWidth = 'none'
     // } catch { }
-try {
+    // try {
+    //       await new Promise((resolve) => window.requestAnimationFrame(resolve))
+
+    //       // 1. Force all posters to be large (112px) for the export image
+    //       const posterNodes = clone.querySelectorAll('.movie-poster')
+    //       posterNodes.forEach((p) => {
+    //         p.style.width = '112px'
+    //         p.style.minWidth = '112px'
+    //         p.style.maxWidth = '112px'
+    //       })
+
+    //       // 2. Safely find all tier tracks using HTML data attributes (immune to class changes!)
+    //       const posterTracks = Array.from(clone.querySelectorAll('[data-tier-track]'))
+
+    //       // 3. Mathematical locks
+    //       const POSTERS_PER_ROW = 10
+    //       const posterWidth = 112
+    //       const posterGap = 8
+    //       const posterTrackPaddingX = 16
+    //       const fixedTrackWidth = (POSTERS_PER_ROW * posterWidth) + ((POSTERS_PER_ROW - 1) * posterGap) + posterTrackPaddingX
+    //       const labelWidth = 148
+    //       const rowWidth = labelWidth + fixedTrackWidth
+
+    //       posterTracks.forEach((track) => {
+    //         const row = track.parentElement
+    //         if (!row) return
+
+    //         const labelEl = row.firstElementChild
+    //         if (labelEl) {
+    //           labelEl.style.width = `${labelWidth}px`
+    //           labelEl.style.minWidth = `${labelWidth}px`
+    //           labelEl.style.maxWidth = `${labelWidth}px`
+    //           labelEl.style.flex = 'none'
+    //         }
+
+    //         track.style.flex = 'none'
+    //         track.style.width = `${fixedTrackWidth}px`
+    //         track.style.maxWidth = `${fixedTrackWidth}px`
+    //         track.style.minWidth = `${fixedTrackWidth}px`
+    //         track.style.overflowX = 'visible'
+    //         track.style.overflowY = 'hidden'
+    //         track.style.flexWrap = 'wrap'
+    //         track.style.gap = `${posterGap}px`
+
+    //         row.style.flex = 'none'
+    //         row.style.width = `${rowWidth}px`
+    //         row.style.maxWidth = `${rowWidth}px`
+    //         row.style.minWidth = `${rowWidth}px`
+    //         row.style.alignSelf = 'flex-start'
+    //       })
+
+    //       // 4. Lock the Unranked Pool to perfectly match the width of the new wide tiers
+    //       const unrankedTrack = clone.querySelector('.unranked-pool > div > div:last-child')
+    //       if (unrankedTrack) {
+    //         unrankedTrack.style.gap = `${posterGap}px`
+    //         unrankedTrack.style.justifyContent = 'center'
+    //       }
+    //       const unrankedContainer = clone.querySelector('.unranked-pool > div')
+    //       if (unrankedContainer) {
+    //         unrankedContainer.style.width = `${fixedTrackWidth}px`
+    //         unrankedContainer.style.maxWidth = `${fixedTrackWidth}px`
+    //         unrankedContainer.style.margin = '0 auto'
+    //       }
+
+    //       // 5. Force the final container width mathematically
+    //       const wrapperPaddingX = 36
+    //       const finalWidth = rowWidth + wrapperPaddingX
+
+    //       clone.style.display = 'inline-block'
+    //       clone.style.width = `${finalWidth}px`
+    //       clone.style.maxWidth = `${finalWidth}px`
+    //       clone.style.minWidth = `${finalWidth}px`
+    //       clone.style.margin = '0 auto'
+    //       clone.style.boxSizing = 'border-box'
+    //       clone.style.backgroundColor = '#050816'
+    //       clone.style.padding = '18px'
+    //       clone.style.overflow = 'hidden'
+
+    //       // 6. Ensure the header and board stretch cleanly to the exact same edges
+    //       header.style.marginBottom = '12px'
+    //       header.style.width = '100%'
+    //       header.style.boxSizing = 'border-box'
+
+    //       boardClone.style.width = '100%'
+    //       boardClone.style.maxWidth = 'none'
+
+    //     } catch (err) { 
+    //       console.error('Export styling failed', err) 
+    //     }
+
+    try {
       await new Promise((resolve) => window.requestAnimationFrame(resolve))
-      const posterTracks = Array.from(clone.querySelectorAll('[class*="overflow-x-auto"], [class*="flex-nowrap"], [class*="sm:flex-wrap"]'))
-      let widestRow = 0
 
-      // 1. Permanently lock the export to exactly 10 posters wide
-      const POSTERS_PER_ROW = 10
-      const posterWidth = 112
-      const posterGap = 8
-      const posterTrackPaddingX = 16
-      const fixedTrackWidth = (POSTERS_PER_ROW * posterWidth) + ((POSTERS_PER_ROW - 1) * posterGap) + posterTrackPaddingX
+      // 1. Establish strict, absolute dimensions for a perfect HD export
+      const EXPORT_WIDTH = 1080;
+      const LABEL_WIDTH = 148;
+      const POSTER_WIDTH = 80; // Perfectly fits 10 wide + gaps
+      const GAP = 8;
 
-      posterTracks.forEach((track) => {
-        const row = track.parentElement
-        if (!row) return
+      // 2. Lock the absolute wrapper with !important to defeat Tailwind
+      clone.style.cssText = `
+        display: block !important;
+        width: ${EXPORT_WIDTH}px !important;
+        min-width: ${EXPORT_WIDTH}px !important;
+        max-width: ${EXPORT_WIDTH}px !important;
+        margin: 0 auto !important;
+        background-color: #050816 !important;
+        padding: 24px !important;
+        box-sizing: border-box !important;
+        overflow: hidden !important;
+      `;
 
-        const labelEl = row.firstElementChild
-        
-        // 2. Lock the label width to exactly 148px (the max desktop size)
-        const labelWidth = 148
-        if (labelEl) {
-          labelEl.style.width = `${labelWidth}px`
-          labelEl.style.minWidth = `${labelWidth}px`
-          labelEl.style.maxWidth = `${labelWidth}px`
-          labelEl.style.flex = 'none'
+      if (header) {
+        header.style.cssText = `
+          display: flex !important;
+          align-items: center !important;
+          gap: 18px !important;
+          padding: 16px 22px !important;
+          color: white !important;
+          margin-bottom: 24px !important;
+          width: 100% !important;
+          box-sizing: border-box !important;
+        `;
+      }
+
+      if (boardClone) {
+        boardClone.style.cssText = `
+          display: block !important;
+          width: 100% !important;
+        `;
+      }
+
+      // 3. Lock every single Row
+      const rows = Array.from(clone.querySelectorAll('[data-tier-row]'));
+      rows.forEach(row => {
+        row.style.cssText = `
+          display: flex !important;
+          width: 100% !important;
+          border-bottom: 1px solid rgba(255,255,255,0.1) !important;
+          background-color: transparent !important;
+        `;
+
+        const label = row.firstElementChild;
+        if (label) {
+          // Preserve the original background color from the element
+          const bg = label.style.background || label.style.backgroundColor;
+          label.style.cssText = `
+            width: ${LABEL_WIDTH}px !important;
+            min-width: ${LABEL_WIDTH}px !important;
+            flex: none !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            padding: 8px !important;
+            box-sizing: border-box !important;
+            background: ${bg} !important;
+          `;
         }
 
-        // 3. Apply the fixed, wide track width
-        track.style.flex = 'none'
-        track.style.width = `${fixedTrackWidth}px`
-        track.style.maxWidth = `${fixedTrackWidth}px`
-        track.style.minWidth = `${fixedTrackWidth}px`
-        track.style.overflowX = 'visible'
-        track.style.overflowY = 'hidden'
+        const track = row.querySelector('[data-tier-track]');
+        if (track) {
+          track.style.cssText = `
+            flex: 1 !important;
+            display: flex !important;
+            flex-wrap: wrap !important;
+            gap: ${GAP}px !important;
+            padding: 16px !important;
+            box-sizing: border-box !important;
+            background-color: transparent !important;
+          `;
+        }
+      });
 
-        const rowWidth = labelWidth + fixedTrackWidth
-        row.style.flex = 'none'
-        row.style.width = `${rowWidth}px`
-        row.style.maxWidth = `${rowWidth}px`
-        row.style.minWidth = `${rowWidth}px`
-        row.style.alignSelf = 'flex-start'
-        
-        if (rowWidth > widestRow) widestRow = rowWidth
-      })
+      // 4. Lock every single Poster
+      const posters = Array.from(clone.querySelectorAll('.movie-poster'));
+      posters.forEach(p => {
+        p.style.cssText = `
+          width: ${POSTER_WIDTH}px !important;
+          min-width: ${POSTER_WIDTH}px !important;
+          max-width: ${POSTER_WIDTH}px !important;
+          flex: none !important;
+          display: block !important;
+          aspect-ratio: 2/3 !important;
+        `;
+        const img = p.querySelector('img');
+        if (img) {
+          img.style.cssText = `
+            width: 100% !important;
+            height: 100% !important;
+            object-fit: cover !important;
+            border-radius: 8px !important;
+          `;
+        }
+      });
 
-      // 4. Force the container to match the exact mathematical width
-      const contentWidth = widestRow
-      const wrapperPaddingX = 36
-      const finalWidth = contentWidth + wrapperPaddingX
+      // 5. Lock the Unranked Pool
+      const unrankedContainer = clone.querySelector('.unranked-pool > div');
+      if (unrankedContainer) {
+        unrankedContainer.style.cssText = `
+          width: 100% !important;
+          margin-top: 24px !important;
+          padding: 16px !important;
+          box-sizing: border-box !important;
+        `;
+        const track = unrankedContainer.querySelector('div:last-child');
+        if (track) {
+          track.style.cssText = `
+            display: flex !important;
+            flex-wrap: wrap !important;
+            gap: ${GAP}px !important;
+            justify-content: center !important;
+          `;
+        }
+      }
 
-      clone.style.display = 'inline-block'
-      clone.style.width = `${finalWidth}px`
-      clone.style.maxWidth = `${finalWidth}px`
-      clone.style.minWidth = `${finalWidth}px` 
-      clone.style.margin = '0 auto'
-      clone.style.boxSizing = 'border-box'
-      clone.style.backgroundColor = '#050816'
-      clone.style.padding = '18px'
-      clone.style.overflow = 'hidden'
-      
-      // 5. Ensure the header and board stretch cleanly to the exact same edges
-      header.style.marginBottom = '12px'
-      header.style.width = '100%'
-      header.style.boxSizing = 'border-box'
-      
-      boardClone.style.width = '100%' // Forces the board border to align with the header
-      boardClone.style.maxWidth = 'none'
-    } catch { }
+    } catch (err) {
+      console.error('Export styling failed', err)
+    }
+
     // const inlineRestore = await (async () => {
     //   const imgs = Array.from(clone.querySelectorAll('img'))
     //   const replaced = []
@@ -1810,11 +1961,11 @@ try {
         try {
           const src = img.src
           if (!src || src.startsWith('data:')) return
-          
+
           // FIX: Add the cache buster and remove force-cache
           const corsUrl = src + (src.includes('?') ? '&' : '?') + 'export=true'
           const res = await fetch(corsUrl, { mode: 'cors' })
-          
+
           if (!res.ok) return
           const blob = await res.blob()
           const dataUrl = await new Promise((resolve, reject) => {
@@ -1835,6 +1986,8 @@ try {
         cacheBust: true,
         pixelRatio: 2,
         backgroundColor: '#050816',
+        width: 1080, // FORCE canvas width to match our absolute layout
+        style: { margin: '0' },
         filter: (node) => !(node instanceof Element && node.getAttribute('data-export-ignore') === 'true'),
       })
     } finally {
