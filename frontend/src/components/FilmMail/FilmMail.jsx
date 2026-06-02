@@ -276,7 +276,7 @@ function FilmMailPreviewModal({ open, recommendation, fallbackRecommendation, lo
           <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 px-4 py-4 text-center text-slate-200">
             <p className="text-xs font-semibold uppercase tracking-[0.34em] text-amber-300/80">Mailbox</p>
             <p className="mt-2 text-base font-serif italic leading-7 text-slate-100/95">
-              Pass on your recommendation to your successor — just drag the film to the post box.
+              Pass on your recommendation to your successor, just put the poster in the Postbox
             </p>
           </div>
         </div>
