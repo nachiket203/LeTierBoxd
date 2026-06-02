@@ -3,6 +3,7 @@ import { createShareLink, fetchShareLink, streamTierList, fetchFilmMailSurface, 
 import { useTierStore } from './store/tierStore'
 import TierBoard from './components/TierBoard/TierBoard'
 import { TIME_TRAVEL_PICKS } from './lib/timeTravelPick'
+import { Analytics } from "@vercel/analytics/react"
 
 const TEMPLATE_CHOICES = [
   {
@@ -29,11 +30,12 @@ const TEMPLATE_CHOICES = [
     description: 'For the terminally online film brain. Yes YOU, you know exactly who you are.',
     tiers: ['Kino ', 'Cinema', 'Film', 'Movie', 'Slop'],
   },
+  
   {
     id: 'theatre-experience',
     label: 'Theatre Experience',
     description: 'Ranked by gut reaction. The big screen never lies.',
-    tiers: ['Standing Ovation', 'Crowd Went Wild', 'Good Popcorn Flick', 'Wait for Streaming', 'Walked Out'],
+    tiers: ['Standing Ovation', 'Crowd Goes Wild', ' Popcorn Flick', 'Wait for Streaming', 'Walk Out'],
   },
 
   {
@@ -41,6 +43,13 @@ const TEMPLATE_CHOICES = [
     label: 'Underrated , Overrated',
     description: 'Three verdicts. Every film earns its place on the spectrum.',
     tiers: ['Underrated', 'Properly Rated', 'Overrated'],
+  },
+  
+  {
+    id: 'ooh-aah',
+    label: 'OOH-AAH',
+    description: 'WOAH',
+    tiers: ['AAAHH', 'OOHHH', 'HUHH','EHHH','MEHHH'],
   },
   {
     id: 'custom',
@@ -90,6 +99,7 @@ const TEMPLATE_BACKGROUNDS = {
   'theatre-experience': '/theatre.jpg',
   'letterboxd-user': '/lb.png',
   'underrated-overrated': '/underrated-overrated.jpg',
+  'ooh-aah':'/ooh-aah.webp',
   custom: '/custom.jpg',
 }
 const MONTH_LABELS = [
@@ -1020,6 +1030,36 @@ export default function App() {
     }
   }, [screen, filmMailViewerKey, filmMailViewerUser, filmMailPeriodYear, filmMailPeriodMonth])
 
+  // useEffect(() => {
+  //   if (!isFutureSelection || isLoading || hasMovies || screen !== 'tierbox') {
+  //     return
+  //   }
+
+  //   const stateKey = `${selectedPeriodLabel}-${watchedMonth || 'all'}`
+  //   if (lastFutureStateKeyRef.current === stateKey) {
+  //     return
+  //   }
+
+  //   let nextIndex = 0
+  //   try {
+  //     const raw = window.localStorage.getItem(FUTURE_PICK_INDEX_KEY)
+  //     const parsed = Number.parseInt(String(raw), 10)
+  //     nextIndex = Number.isInteger(parsed) ? parsed : 0
+  //   } catch {
+  //     nextIndex = 0
+  //   }
+
+  //   setFuturePickIndex(nextIndex)
+
+  //   const followingIndex = (nextIndex + 1) % TIME_TRAVEL_PICKS.length
+  //   try {
+  //     window.localStorage.setItem(FUTURE_PICK_INDEX_KEY, String(followingIndex))
+  //   } catch {
+  //     // ignore localStorage write failures
+  //   }
+
+  //   lastFutureStateKeyRef.current = stateKey
+  // }, [isFutureSelection, isLoading, hasMovies, screen, selectedPeriodLabel, watchedMonth])
   useEffect(() => {
     if (!isFutureSelection || isLoading || hasMovies || screen !== 'tierbox') {
       return
@@ -1030,23 +1070,14 @@ export default function App() {
       return
     }
 
-    let nextIndex = 0
-    try {
-      const raw = window.localStorage.getItem(FUTURE_PICK_INDEX_KEY)
-      const parsed = Number.parseInt(String(raw), 10)
-      nextIndex = Number.isInteger(parsed) ? parsed : 0
-    } catch {
-      nextIndex = 0
-    }
-
-    setFuturePickIndex(nextIndex)
-
-    const followingIndex = (nextIndex + 1) % TIME_TRAVEL_PICKS.length
-    try {
-      window.localStorage.setItem(FUTURE_PICK_INDEX_KEY, String(followingIndex))
-    } catch {
-      // ignore localStorage write failures
-    }
+    // Pick a random movie, but ensure it's not the exact same one we just showed
+    setFuturePickIndex((currentIndex) => {
+      let randomIndex = Math.floor(Math.random() * TIME_TRAVEL_PICKS.length)
+      if (randomIndex === currentIndex && TIME_TRAVEL_PICKS.length > 1) {
+        randomIndex = (randomIndex + 1) % TIME_TRAVEL_PICKS.length
+      }
+      return randomIndex
+    })
 
     lastFutureStateKeyRef.current = stateKey
   }, [isFutureSelection, isLoading, hasMovies, screen, selectedPeriodLabel, watchedMonth])
@@ -2460,7 +2491,7 @@ export default function App() {
   return (
     <PageShell backgroundPosters={homeBackgroundPosters}>
       <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-10 lg:px-8">
-
+      <Analytics />
         {/* Brand */}
         <header className="mb-4 text-center sm:mb-10">
           <Brand />
