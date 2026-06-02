@@ -62,10 +62,15 @@ export default function TierBoard({
   const filmMailDropHoverRef = useRef(false)
   const boardSurfaceRef = useRef(null)
   const isMobile = useMobile()
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } })
-  )
+  // replace the useSensors block
+const sensors = useSensors(
+  useSensor(PointerSensor, {
+    activationConstraint: { distance: isMobile ? 10000 : 8 },
+  }),
+  useSensor(TouchSensor, {
+    activationConstraint: { delay: isMobile ? 10000 : 200, tolerance: 8 },
+  })
+)
 
   const tierIds = tierList.map((tier) => tier.id)
   const allContainerIds = [...tierIds, 'unranked']
@@ -137,42 +142,54 @@ export default function TierBoard({
     onShare && onShare()
   }
 
-  useLayoutEffect(() => {
-    const surface = boardSurfaceRef.current
-    if (!surface) return
+  // useLayoutEffect(() => {
+  //   const surface = boardSurfaceRef.current
+  //   if (!surface) return
 
-    let frame = 0
-    let observer = null
+  //   let frame = 0
+  //   let observer = null
 
-    const measure = () => {
-      const rows = Array.from(surface.querySelectorAll('[data-tier-row]'))
-      let widest = 0
+  //   const measure = () => {
+  //     const rows = Array.from(surface.querySelectorAll('[data-tier-row]'))
+  //     let widest = 0
 
-      rows.forEach((row) => {
-        const track = row.querySelector('[data-tier-track]')
-        const label = row.firstElementChild
-        const labelWidth = Math.ceil(label?.getBoundingClientRect?.().width || label?.offsetWidth || 0) || 0
-        const trackWidth = Math.ceil(track?.scrollWidth || track?.getBoundingClientRect?.().width || 0) || 0
-        widest = Math.max(widest, labelWidth + trackWidth)
-      })
+  //     rows.forEach((row) => {
+  //       const track = row.querySelector('[data-tier-track]')
+  //       const label = row.firstElementChild
+  //       const labelWidth = Math.ceil(label?.getBoundingClientRect?.().width || label?.offsetWidth || 0) || 0
+  //       const trackWidth = Math.ceil(track?.scrollWidth || track?.getBoundingClientRect?.().width || 0) || 0
+  //       widest = Math.max(widest, labelWidth + trackWidth)
+  //     })
 
-      if (widest > 0) {
-        setBoardWidth(`${Math.ceil(widest)}px`)
-      }
-    }
+  //     if (widest > 0) {
+  //       setBoardWidth(`${Math.ceil(widest)}px`)
+  //     }
+  //   }
 
-    frame = window.requestAnimationFrame(measure)
-    if (window.ResizeObserver) {
-      observer = new ResizeObserver(() => measure())
-      observer.observe(surface)
-    }
+  //   frame = window.requestAnimationFrame(measure)
+  //   if (window.ResizeObserver) {
+  //     observer = new ResizeObserver(() => measure())
+  //     observer.observe(surface)
+  //   }
 
-    return () => {
-      if (frame) window.cancelAnimationFrame(frame)
-      observer?.disconnect()
-    }
-  }, [tierList, tierMovies, unranked, isEditing, filmMailDraggingMovieId, filmMailHiddenMovieId])
-
+  //   return () => {
+  //     if (frame) window.cancelAnimationFrame(frame)
+  //     observer?.disconnect()
+  //   }
+  // }, [tierList, tierMovies, unranked, isEditing, filmMailDraggingMovieId, filmMailHiddenMovieId])
+// Find the highest number of movies in any single tier
+  const maxMovies = Math.max(0, ...tierList.map(t => (tierMovies[t.id] || []).length))
+  
+  // Cap it at 10 columns (so it wraps cleanly after 10, adjusting the board width to match)
+  const columns = Math.max(1, Math.min(maxMovies, 10))
+  const POSTERS_PER_ROW = 10
+  // Calculate exact desktop pixel width: 
+  // Label(148) + Track Padding(16) + Posters(88*cols) + Gaps(8*(cols-1)) + Border(2)
+  // const exactDesktopWidth = 148 + 16 + (columns * 88) + ((columns - 1) * 8) + 2
+const exactTrackWidth = 16 + (POSTERS_PER_ROW * 88) + ((POSTERS_PER_ROW - 1) * 8)
+  
+  // 2. The total board width adds the label (148) and borders (2)
+  const exactDesktopWidth = 148 + exactTrackWidth + 2
   return (
     <div>
       <DndContext
@@ -199,18 +216,18 @@ export default function TierBoard({
           }}
         />
 
-        <SortableContext items={tierIds} strategy={verticalListSortingStrategy}>
+       <SortableContext items={tierIds} strategy={verticalListSortingStrategy}>
           <div
             ref={boardSurfaceRef}
             className="overflow-hidden rounded-2xl border border-gray-800 bg-gray-900/40 shadow-2xl shadow-black/20"
-            style={{ width: boardWidth || '100%', maxWidth: 'none' }}
+            // FIX: Lock the board to the exact desktop width permanently
+            style={!isMobile ? { width: `${exactDesktopWidth}px` } : { width: '100%' }}
           >
             {tierList.map(tier => (
               <TierRow key={tier.id} tier={tier} hiddenMovieId={filmMailHiddenMovieId || filmMailDraggingMovieId} />
             ))}
           </div>
         </SortableContext>
-
         {isEditing && (
           <button
             onClick={addTier}
@@ -243,10 +260,12 @@ export default function TierBoard({
           </button>
         </div>
 
-        <div className="unranked-pool">
-          <UnrankedPool movies={unranked} hiddenMovieId={filmMailHiddenMovieId || filmMailDraggingMovieId} />
-        </div>
-
+        <div 
+          className="unranked-pool sm:w-fit"
+          // FIX: Limit the pool's max width to match the board perfectly
+          style={!isMobile ? { maxWidth: `${exactDesktopWidth}px` } : {}}
+        >
+<UnrankedPool movies={unranked} hiddenMovieId={filmMailHiddenMovieId || filmMailDraggingMovieId} />        </div>
         <div className="le-share-controls mt-4 flex flex-col items-stretch gap-2 sm:items-center">
           <div className="flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
             <button

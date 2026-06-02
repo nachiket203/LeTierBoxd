@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
-import { SortableContext, useSortable, horizontalListSortingStrategy } from '@dnd-kit/sortable'
+import { SortableContext, useSortable, rectSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import MoviePoster from './MoviePoster'
 import { useTierStore } from '../../store/tierStore'
@@ -76,6 +76,9 @@ export default function TierRow({ tier, hiddenMovieId }) {
     placeSelectedAt,
     renameTier,
     removeTier,
+    unranked,
+    selectMovie,     // <-- ADDED
+    moveMovie,
     isEditing,
   } = useTierStore()
   const movies = tierMovies[tier.id] || []
@@ -121,21 +124,35 @@ export default function TierRow({ tier, hiddenMovieId }) {
 
   function handleRowClick(e) {
     if (!isEditing && isMobile && selectedMovieId) {
+      e.stopPropagation()
+
+      // 1. Find exactly where the movie is currently sitting
+      let sourceTier = unranked?.find(m => m.tmdbId === selectedMovieId) ? 'unranked' : null
+      if (!sourceTier) {
+        sourceTier = Object.keys(tierMovies || {}).find(t => (tierMovies[t] || []).find(m => m.tmdbId === selectedMovieId))
+      }
+
+      if (!sourceTier) return
+
       try {
         const el = e.target && e.target.closest && e.target.closest('[data-movie-id]')
         if (el) {
           const idAttr = el.getAttribute('data-movie-id')
           const beforeId = idAttr ? Number(idAttr) : null
-          // ensure the target movie is inside this tier
           const idx = movies.findIndex(m => m.tmdbId === beforeId)
+          
           if (idx >= 0) {
-            placeSelectedAt(tier.id, beforeId)
+            // 2a. Safely move it to the specific index
+            moveMovie(selectedMovieId, sourceTier, tier.id, idx)
+            selectMovie(null)
             return
           }
         }
       } catch {}
 
-      placeSelected(tier.id)
+      // 2b. Safely move to the end of the tier
+      moveMovie(selectedMovieId, sourceTier, tier.id, movies.length)
+      selectMovie(null)
     }
   }
 
@@ -225,17 +242,17 @@ export default function TierRow({ tier, hiddenMovieId }) {
 
       {/* Movie drop zone */}
       <SortableContext
-        items={movies.map(m => m.tmdbId)}
-        strategy={horizontalListSortingStrategy}
-      >
-        <div
-          ref={setNodeRef}
-          data-tier-track={tier.id}
-          className={`flex min-h-[72px] min-w-[880px] flex-none flex-row gap-2 p-2 ${movies.length > MAX_POSTERS_PER_ROW ? 'flex-wrap overflow-x-visible' : 'flex-nowrap overflow-x-auto sm:flex-wrap sm:overflow-x-visible'} overflow-y-hidden ${isOver ? 'bg-white/5' : ''}`}
-          style={{
-            maxWidth: movies.length > MAX_POSTERS_PER_ROW ? 'calc(10 * 88px + 9 * 8px + 20px)' : 'none',
-          }}
-        >
+  items={movies.map(m => m.tmdbId)}
+  strategy={rectSortingStrategy}
+>
+       <div
+  ref={setNodeRef}
+  data-tier-track={tier.id}
+  className={`flex min-h-[72px] flex-row gap-2 p-2 overflow-y-hidden
+    flex-1 min-w-0 flex-nowrap overflow-x-auto
+    sm:flex-wrap sm:overflow-x-visible
+    ${isOver ? 'bg-white/5' : ''}`}
+>
           {movies.map(movie => (
             <SortablePoster key={movie.tmdbId} movie={movie} disabled={isEditing} hiddenMovieId={hiddenMovieId} />
           ))}

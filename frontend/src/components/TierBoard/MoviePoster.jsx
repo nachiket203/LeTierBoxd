@@ -11,6 +11,7 @@ function PosterImage({ movie, isOverlay = false }) {
     if (triedInline) return
     setTriedInline(true)
     try {
+      
       const res = await fetch(baseSrc, { mode: 'cors', cache: 'force-cache' })
       if (!res.ok) return
       const blob = await res.blob()
@@ -22,7 +23,7 @@ function PosterImage({ movie, isOverlay = false }) {
       })
       setSrc(dataUrl)
     } catch {
-      // ignore — keep broken image icon if fetch fails
+      // ignore
     }
   }
 
@@ -40,63 +41,52 @@ function PosterImage({ movie, isOverlay = false }) {
 }
 
 export default function MoviePoster({ movie, isOverlay = false }) {
-  const { selectedMovieId, selectMovie, isEditing, placeSelectedAt, tierMovies } = useTierStore()
+  // 1. Destructure moveMovie, tierMovies, and unranked
+  const { selectedMovieId, selectMovie, isEditing, tierMovies, unranked, moveMovie } = useTierStore()
   const isMobile = useMobile()
   const isSelected = selectedMovieId === movie.tmdbId
-  const ignoreNextClickRef = useRef(false)
 
   function handleClick(e) {
     if (!isMobile || isEditing) return
 
-    e.stopPropagation() // don't bubble up to tier row
+    // 2. ALWAYS stop propagation. We don't want dnd-kit or the background
+    // row swallowing or double-firing the click.
+    e.stopPropagation()
 
-    if (ignoreNextClickRef.current) {
-      ignoreNextClickRef.current = false
-      return
-    }
-
-    if (typeof window !== 'undefined' && window.__LETIERBOXD_DEBUG) {
-      // eslint-disable-next-line no-console
-      console.log('MoviePoster.handleClick', { id: movie.tmdbId, selectedMovieId, isMobile, isEditing })
-    }
-
-    // If there's already a selected movie (we're placing), and the tapped poster
-    // is different, try to place the selected movie before this poster.
+    // 3. If we are already holding a movie, and we tap a DIFFERENT movie...
     if (selectedMovieId && selectedMovieId !== movie.tmdbId) {
       try {
-        // find which tier (if any) contains this poster
-        let parentTier = null
-        for (const tId of Object.keys(tierMovies || {})) {
-          if ((tierMovies[tId] || []).find(m => m.tmdbId === movie.tmdbId)) {
-            parentTier = tId
-            break
-          }
+        // Find destination container (where the movie we just tapped lives)
+        let targetTier = unranked?.find(m => m.tmdbId === movie.tmdbId) ? 'unranked' : null
+        if (!targetTier) {
+          targetTier = Object.keys(tierMovies || {}).find(t => (tierMovies[t] || []).find(m => m.tmdbId === movie.tmdbId))
         }
 
-        if (parentTier) {
-          placeSelectedAt(parentTier, movie.tmdbId)
+        // Find source container (where the held movie lives)
+        let sourceTier = unranked?.find(m => m.tmdbId === selectedMovieId) ? 'unranked' : null
+        if (!sourceTier) {
+          sourceTier = Object.keys(tierMovies || {}).find(t => (tierMovies[t] || []).find(m => m.tmdbId === selectedMovieId))
+        }
+
+        // Execute the precise index swap using the robust moveMovie function
+        if (sourceTier && targetTier && moveMovie) {
+          const targetList = targetTier === 'unranked' ? unranked : (tierMovies[targetTier] || [])
+          const toIndex = targetList.findIndex(m => m.tmdbId === movie.tmdbId)
+
+          moveMovie(selectedMovieId, sourceTier, targetTier, toIndex)
+          selectMovie(null) // Deselect after moving
           return
         }
       } catch {}
-
-      // fallback to selecting if we couldn't place
-      selectMovie(movie.tmdbId)
-      return
     }
 
-    selectMovie(movie.tmdbId)
+    // 4. Otherwise, normal selection toggle (pick up or drop the same movie)
+    selectMovie(isSelected ? null : movie.tmdbId)
   }
 
   return (
     <div
       onClick={handleClick}
-      onPointerDown={(e) => {
-        // handle immediate touch interactions on mobile devices
-        if (e.pointerType === 'touch') {
-          ignoreNextClickRef.current = true
-          handleClick(e)
-        }
-      }}
       data-movie-id={movie.tmdbId}
       className={`movie-poster relative flex-shrink-0 select-none touch-manipulation transition-all duration-150 ${
         !isEditing ? 'cursor-pointer' : 'cursor-default'
@@ -116,16 +106,17 @@ export default function MoviePoster({ movie, isOverlay = false }) {
         </div>
       )}
 
-      {/* Show title on hover (desktop) */}
       {!isMobile && !isEditing && (
         <div className="absolute inset-0 bg-black/70 opacity-0 hover:opacity-100 transition-opacity rounded flex items-end p-1">
           <p className="text-white text-xs leading-tight line-clamp-2">{movie.title}</p>
         </div>
       )}
 
-      {/* Show selected indicator on mobile */}
       {isMobile && isSelected && !isEditing && (
-        <div className="absolute inset-0 bg-white/20 rounded flex items-center justify-center">
+        <div 
+          data-export-ignore="true" 
+          className="absolute inset-0 bg-white/20 rounded flex items-center justify-center"
+        >
           <span className="text-white text-lg">✓</span>
         </div>
       )}
