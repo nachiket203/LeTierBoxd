@@ -73,6 +73,8 @@ const FOOTER_QUOTES = [
   '"Are you not entertained?" — Gladiator',
   '"This is where the fun begins." — Star Wars',
   '"A man chooses. A slave obeys." — BioShock',
+  '"Honey, don\'t say and stuff." — The Nice Guys',
+  
 ]
 
 const TEMPLATE_QUOTES = [
@@ -435,7 +437,7 @@ function HomePosterBackdrop({ posters }) {
     const fromWidth = Math.max(1, Math.round(w / 420))
     const fromHeight = Math.max(1, Math.floor(h / 260))
     const next = Math.max(fromWidth, fromHeight)
-    return Math.max(1, Math.min(4, next))
+    return Math.max(1, Math.min(7, next))
   }
 
   const [rowsCount, setRowsCount] = useState(() => {
@@ -474,7 +476,7 @@ function HomePosterBackdrop({ posters }) {
   })
 
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+    <div className="pointer-events-none fixed inset-0 overflow-hidden">
       <div className="absolute inset-0 bg-[#050816]/35" />
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(255,255,255,0.08),_transparent_38%)]" />
       <div className="absolute inset-0 bg-[linear-gradient(to_bottom,_rgba(5,8,22,0.06),rgba(5,8,22,0.5)_45%,rgba(5,8,22,0.84))]" />
@@ -517,9 +519,42 @@ function HomePosterBackdrop({ posters }) {
 
 function PageShell({ children, backgroundPosters = [] }) {
   return (
-    <div className="relative min-h-screen overflow-x-hidden overflow-y-hidden bg-[#050816] text-white">
+    // REMOVED overflow-y-hidden so the user can scroll down!
+    <div className="relative min-h-screen overflow-x-hidden bg-[#050816] text-white">
       <HomePosterBackdrop posters={backgroundPosters} />
       <div className="relative">{children}</div>
+    </div>
+  )
+}
+
+// THE FLUID SCROLL ENGINE
+function FadeIn({ children, delay = 0 }) {
+  const [isVisible, setIsVisible] = useState(false)
+  const domRef = useRef()
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          setIsVisible(true)
+          observer.unobserve(entry.target)
+        }
+      })
+    }, { threshold: 0.15, rootMargin: '50px' })
+
+    if (domRef.current) observer.observe(domRef.current)
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <div
+      ref={domRef}
+      className={`transition-all duration-1000 ease-out ${
+        isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-12'
+      }`}
+      style={{ transitionDelay: `${delay}ms` }}
+    >
+      {children}
     </div>
   )
 }
@@ -3042,7 +3077,51 @@ function handleFilmMailMovieDrop(movie) {
             </div>
           </div>
         </section>
+{/* --- NEW FLUID SCROLL TIPS SECTION --- */}
+       {/* --- FLUID SCROLL TIPS SECTION --- */}
+        <section className="mt-16 mb-12 sm:mt-24 sm:mb-16">
+          <FadeIn>
+            <div className="overflow-hidden rounded-[2rem] border border-white/10 bg-slate-950/85 p-8 shadow-2xl shadow-black/40 ring-1 ring-white/5 backdrop-blur sm:p-10">
+              
+             <div className="mb-8 border-b border-white/10 pb-6 sm:mb-10">
+                <h2 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                  Things you're probably ignoring
+                </h2>
+                <p className="mt-2 text-sm text-slate-400">
+                  Who reads this anyways?
+                </p>
+              </div>
 
+              <div className="grid gap-8 sm:grid-cols-3">
+                <div className="flex flex-col">
+                  <h3 className="mb-2 text-lg font-semibold text-sky-100">Settle/Amplify the debate</h3>
+                  <p className="text-sm leading-6 text-slate-400">
+                    Make a public list on Letterboxd, add the movies everyone wants to judge, and paste the link above. Screen-share on Discord and let the chaos begin.
+                  </p>
+                </div>
+                
+                <div className="flex flex-col">
+                  <h3 className="mb-2 text-lg font-semibold text-amber-100">Your Tierbox, Your rules</h3>
+                  <p className="text-sm leading-6 text-slate-400">
+                    Hate our default templates? Use the <strong>Custom</strong> option to write your own unhinged tier names. You can also rename them on the fly while you rank. Go crazy!
+                  </p>
+                </div>
+
+                <div className="flex flex-col">
+                  <h3 className="mb-2 text-lg font-semibold text-emerald-100">Start an argument</h3>
+                  <p className="text-sm leading-6 text-slate-400">
+                    When you're done, export a crisp, high-res image of your board or generate a web link. Drop it in the group chat or Instagram stories and watch the world burn.
+                  </p>
+                  <div className="mt-8 text-center text-xs text-slate-500">
+                  ...and rank, and share, and argue <del>and stuff</del>.
+                </div>
+                </div>
+              </div>
+
+            </div>
+          </FadeIn>
+        </section>
+        {/* --------------------------------------- */}
         {/* Error state */}
         {error && (
           <p className="mt-5 rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-3 text-center text-sm text-red-300">
