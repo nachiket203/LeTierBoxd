@@ -42,6 +42,13 @@ const TEMPLATE_CHOICES = [
     description: 'Three verdicts. Every film earns its place on the spectrum.',
     tiers: ['Underrated', 'Properly Rated', 'Overrated'],
   },
+   {
+    id: 'ooh-aah',
+    label: 'OOH-AAH',
+    description: 'WOAHH',
+    tiers: ['OOHHH', 'AAAH', 'HUHH', 'EHHHH', 'MEHHH'],
+  },
+
   {
     id: 'custom',
     label: 'Custom',
@@ -68,6 +75,17 @@ const FOOTER_QUOTES = [
   '"A man chooses. A slave obeys." — BioShock',
 ]
 
+const TEMPLATE_QUOTES = [
+  '"How do you like them apples?" — Good Will Hunting (1997)',
+  '"Yeah, well, you know, that\'s just, like, your opinion, man." — The Big Lebowski (1998)',
+  '"What we\'ve got here is failure to communicate." — Cool Hand Luke (1967)',
+  '"You can\'t handle the truth!" — A Few Good Men (1992)',
+  '"You don\'t get to 500 million friends without making a few enemies." — The Social Network (2010)',
+  '"Are you not entertained?" — Gladiator (2000)',
+  '"Frankly, my dear, I don\'t give a damn." — Gone with the Wind (1939)',
+  '"You talkin\' to me?" — Taxi Driver (1976)',
+]
+
 
 const REGULAR_TEMPLATES = TEMPLATE_CHOICES.filter((template) => template.id !== 'custom')
 const CUSTOM_TEMPLATE = TEMPLATE_CHOICES.find((template) => template.id === 'custom')
@@ -90,6 +108,7 @@ const TEMPLATE_BACKGROUNDS = {
   'theatre-experience': '/theatre.jpg',
   'letterboxd-user': '/lb.png',
   'underrated-overrated': '/underrated-overrated.jpg',
+  'ooh-aah' : '/ooh-aah.png',
   custom: '/custom.jpg',
 }
 const MONTH_LABELS = [
@@ -798,6 +817,10 @@ export default function App() {
   // health poller intentionally removed — cron keeps backend alive; keep client silent.
   const footerQuote = useMemo(
     () => FOOTER_QUOTES[Math.floor(Math.random() * FOOTER_QUOTES.length)],
+    []
+  )
+  const templateQuote = useMemo(
+    () => TEMPLATE_QUOTES[Math.floor(Math.random() * TEMPLATE_QUOTES.length)],
     []
   )
   useEffect(() => {
@@ -2393,6 +2416,9 @@ function handleFilmMailMovieDrop(movie) {
               <h1 className="mt-3 text-4xl font-semibold tracking-tight text-white sm:text-5xl">
                 How do you talk about film?
               </h1>
+              <p className="mt-3 text-sm italic text-slate-400">
+                {templateQuote}
+              </p>
             </div>
           </section>
 
@@ -2544,6 +2570,7 @@ function handleFilmMailMovieDrop(movie) {
                     <TierBoard
                       templateId={selectedTemplate}
                       sourceMode={sourceMode} /* <-- ADD THIS LINE */
+                      isShared={!!sharedBoardCode}
                       onBack={resetToHome}
                       onShare={handleShareBoard}
                       shareMessage={shareMessage}
@@ -2729,7 +2756,7 @@ function handleFilmMailMovieDrop(movie) {
                 <span className="font-semibold text-sky-300">
                   Best route (Phone Users):
                 </span>{' '}
-                Letterboxd’s app can be flaky when you try to export data. Press and hold the button below and open in new tab to sign in, then use the
+                Letterboxd’s app can be flaky when you try to export data. Press and hold the button below and tap 'open in new tab to sign in, then use the
                 'Download your Letterboxd export' button to grab the file directly.
                 {/* That is the most reliable path. */}
 
@@ -2767,7 +2794,7 @@ function handleFilmMailMovieDrop(movie) {
                         height="98"
                         rx="10"
                         fill="none"
-                        stroke="rgba(251,191,36,0.95)"
+                        stroke="rgba(56,189,248,0.95)" /* Swapped to Sky Blue */
                         strokeWidth="2.5"
                         strokeLinecap="round"
                         strokeDasharray="90 320"
@@ -2781,7 +2808,7 @@ function handleFilmMailMovieDrop(movie) {
                         height="98"
                         rx="10"
                         fill="none"
-                        stroke="rgba(96,165,250,0.35)"
+                        stroke="rgba(255,255,255,0.1)"
                         strokeWidth="1"
                       />
                     </svg>
@@ -2791,7 +2818,7 @@ function handleFilmMailMovieDrop(movie) {
                     target="_blank"
                     rel="noreferrer"
                     title="Dont worry, its from the official source"
-                    className="group relative z-10 flex min-h-14 w-full items-center justify-center gap-3 overflow-hidden rounded-2xl border border-amber-300/40 bg-gradient-to-r from-amber-400/15 via-amber-300/10 to-orange-400/15 px-5 py-4 text-sm font-bold text-amber-100 shadow-[0_0_25px_rgba(251,191,36,0.15)] transition-all duration-300 hover:scale-[1.01] hover:border-amber-300/70 hover:shadow-[0_0_35px_rgba(251,191,36,0.35)]"
+                    className="group relative z-10 flex min-h-14 w-full items-center justify-center gap-3 overflow-hidden rounded-2xl border border-sky-400/40 bg-gradient-to-r from-sky-500/15 via-sky-400/10 to-blue-500/15 px-5 py-4 text-sm font-bold text-sky-100 shadow-[0_0_25px_rgba(56,189,248,0.15)] transition-all duration-300 hover:scale-[1.01] hover:border-sky-400/70 hover:shadow-[0_0_35px_rgba(56,189,248,0.35)]"
                   >
                     <>
                       <span className="transition-transform group-hover:translate-y-0.5">
@@ -2804,15 +2831,8 @@ function handleFilmMailMovieDrop(movie) {
                       <span>
                         Download your Letterboxd export
                       </span>
-
-                      {/* <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] uppercase tracking-wider text-amber-200">
-                        Official
-                      </span> */}
                     </>
                   </a>
-                  {/* <p className="mt-2 text-center text-xs text-slate-400">
-                    Opens the official Letterboxd export page in a new browser tab.
-                  </p> */}
                 </div>
                 {/* Source toggle */}
                 <div className="grid gap-2 sm:grid-cols-2 sm:gap-3">
@@ -2829,7 +2849,7 @@ function handleFilmMailMovieDrop(movie) {
                         📦
                       </div>
                       <div>
-                        <div className="text-[13px] font-semibold text-white sm:text-sm">My export</div>
+                        <div className="text-[13px] font-semibold text-white sm:text-sm">Use my export</div>
                         <p className="mt-0.5 text-[11px] leading-4 text-slate-400 sm:text-xs sm:leading-5">Upload your Letterboxd ZIP</p>
                       </div>
                     </div>

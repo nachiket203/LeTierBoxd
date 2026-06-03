@@ -24,6 +24,7 @@ export default function TierBoard({
   onSharePromptChoice,
   showFilmMail = true,
   sourceMode, // <-- ADD THIS LINE HERE
+  isShared, // <-- ADD IT HERE
   filmMailSurface,
   filmMailLoading,
   filmMailError,
@@ -225,7 +226,10 @@ const exactTrackWidth = 16 + (POSTERS_PER_ROW * 88) + ((POSTERS_PER_ROW - 1) * 8
             style={!isMobile ? { width: `${exactDesktopWidth}px` } : { width: '100%' }}
           >
             {tierList.map(tier => (
-              <TierRow key={tier.id} tier={tier} hiddenMovieId={filmMailHiddenMovieId || filmMailDraggingMovieId} />
+              <TierRow key={tier.id} tier={tier} hiddenMovieId={filmMailHiddenMovieId || filmMailDraggingMovieId}
+              // isShared={isShared} // <-- AND ADD IT HERE
+              />
+              
             ))}
           </div>
         </SortableContext>
@@ -319,7 +323,9 @@ const exactTrackWidth = 16 + (POSTERS_PER_ROW * 88) + ((POSTERS_PER_ROW - 1) * 8
           // FIX: Limit the pool's max width to match the board perfectly
           style={!isMobile ? { maxWidth: `${exactDesktopWidth}px` } : {}}
         >
-<UnrankedPool movies={unranked} hiddenMovieId={filmMailHiddenMovieId || filmMailDraggingMovieId} />        </div>
+<UnrankedPool movies={unranked} hiddenMovieId={filmMailHiddenMovieId || filmMailDraggingMovieId}
+isShared={isShared} /* <--- ADD IT RIGHT HERE! */
+/>        </div>
         <div className="le-share-controls mt-4 flex flex-col items-stretch gap-2 sm:items-center">
           <div className="flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
             <button
