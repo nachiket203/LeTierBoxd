@@ -97,7 +97,7 @@ function MailboxDropZone({ selectedMovie }) {
       {selectedMovie ? (
         <div className="mt-4">
           <p className="text-sm font-semibold text-white">{selectedMovie.title}</p>
-          <p className="mt-1 text-xs text-slate-400">Dropped in. Now add a note for the next visitor.</p>
+          <p className="mt-1 text-xs text-slate-400">Dropped in. Now add a convincing note for the next visitor.</p>
         </div>
       ) : (
         <p className="mt-4 text-sm leading-6 text-slate-300">Drag one movie poster from your board into the mailbox.</p>
@@ -155,7 +155,7 @@ function FilmMailPassModal({ open, selectedMovie, message, onMessageChange, onCl
           )}
 
           <div className="mt-4 space-y-2">
-            <label className="text-xs font-semibold uppercase tracking-[0.28em] text-slate-400">What would you tell the next visitor?</label>
+            <label className="text-xs font-semibold uppercase tracking-[0.28em] text-slate-400">one line to make someone watch this film</label>
             <textarea
               value={message}
               onChange={(event) => onMessageChange(event.target.value.slice(0, 120))}
@@ -274,9 +274,10 @@ function FilmMailPreviewModal({ open, recommendation, fallbackRecommendation, lo
           )}
 
           <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 px-4 py-4 text-center text-slate-200">
-            <p className="text-xs font-semibold uppercase tracking-[0.34em] text-amber-300/80">Mailbox</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.34em] text-amber-300/80">Film Mailbox</p>
             <p className="mt-2 text-base font-serif italic leading-7 text-slate-100/95">
-              Pass on your recommendation to your successor, just put the Poster in the Postbox
+              Pass on your recommendation to your successor, just put the Poster in the Postbox.
+              DO YOUR DUTY!
             </p>
           </div>
         </div>

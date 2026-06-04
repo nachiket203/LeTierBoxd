@@ -12,6 +12,27 @@ from models.film_mail import FilmMailImpression, FilmMailRecommendation
 from models.movie import Movie
 from services.maintenance import normalize_source_name
 
+import time
+from fastapi import Request
+
+
+
+# Simple in-memory rate limiter tracking IP requests
+_rate_limit_cache = {}
+
+def rate_limiter(request: Request):
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.time()
+    
+    # Clear out requests older than 60 seconds
+    history = [ts for ts in _rate_limit_cache.get(client_ip, []) if ts > now - 60]
+    
+    if len(history) >= 15:  # Limit to 15 requests per minute per IP
+        raise HTTPException(status_code=429, detail="Too many requests. Please slow down.")
+        
+    history.append(now)
+    _rate_limit_cache[client_ip] = history
+
 router = APIRouter(prefix="/film-mail", tags=["film-mail"])
 
 
@@ -251,7 +272,7 @@ def get_mailbox(
     }
 
 
-@router.post("/pass-forward")
+@router.post("/pass-forward", dependencies=[Depends(rate_limiter)])
 def pass_forward(payload: FilmMailPassForwardRequest, db: Session = Depends(get_db)):
     sender_user = normalize_source_name(payload.sender_user)
     month_value = _normalize_period_month(payload.period_month)

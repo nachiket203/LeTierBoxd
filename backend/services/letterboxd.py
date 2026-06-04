@@ -42,11 +42,22 @@ def _extract_diary_workbook_from_zip(file_bytes: bytes) -> bytes:
             if "diary" in entry.filename.lower()
         ]
 
+        # target = diary_candidates[0] if diary_candidates else candidates[0]
+        # logger.info("Using diary file %s from uploaded zip", target.filename)
+
+        # with archive.open(target) as handle:
+        #     return handle.read()
         target = diary_candidates[0] if diary_candidates else candidates[0]
         logger.info("Using diary file %s from uploaded zip", target.filename)
 
+        # ZIP BOMB PROTECTION: Check uncompressed size before extracting (Cap at 15MB)
+        MAX_UNCOMPRESSED_SIZE = 15 * 1024 * 1024
+        if target.file_size > MAX_UNCOMPRESSED_SIZE:
+            raise ValueError("The diary file inside the zip is too large.")
+
         with archive.open(target) as handle:
-            return handle.read()
+            # Pass the limit into read() as a secondary fail-safe
+            return handle.read(MAX_UNCOMPRESSED_SIZE)
 
 
 def _extract_film_year_and_title(raw_name: str) -> tuple[str, Optional[int]]:

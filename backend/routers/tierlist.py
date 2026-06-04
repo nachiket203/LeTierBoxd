@@ -4,7 +4,10 @@ import json
 import os
 import re
 import secrets
+import zlib        # <-- ADD THIS
+import base64
 from pathlib import Path
+from datetime import datetime, timezone, timedelta  # <-- Ensure timedelta is here
 
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, Form, Request
@@ -50,6 +53,31 @@ def _normalize_share_code(raw_code: str) -> str:
     return code
 
 
+# @router.post("/share-links")
+# async def create_share_link(request: Request, db: Session = Depends(get_db)):
+#     try:
+#         payload = await request.json()
+#     except Exception as exc:
+#         raise HTTPException(status_code=400, detail="Invalid share payload.") from exc
+
+#     if not isinstance(payload, dict):
+#         raise HTTPException(status_code=400, detail="Invalid share payload.")
+
+#     payload_json = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+#     if len(payload_json.encode("utf-8")) > SHARE_LINK_MAX_PAYLOAD_BYTES:
+#         raise HTTPException(status_code=413, detail="Share payload is too large.")
+
+#     for _ in range(20):
+#         share_link = ShareLink(code=_generate_share_code(), payload_json=payload_json)
+#         db.add(share_link)
+#         try:
+#             db.commit()
+#             return {"code": share_link.code, "snapshot": payload}
+#         except IntegrityError:
+#             db.rollback()
+
+#     raise HTTPException(status_code=500, detail="Could not generate a unique share code.")
+
 @router.post("/share-links")
 async def create_share_link(request: Request, db: Session = Depends(get_db)):
     try:
@@ -60,12 +88,31 @@ async def create_share_link(request: Request, db: Session = Depends(get_db)):
     if not isinstance(payload, dict):
         raise HTTPException(status_code=400, detail="Invalid share payload.")
 
+    # 1. AUTO-PRUNING: Delete any share links older than 60 days to free up space
+    try:
+        cutoff_date = datetime.now(timezone.utc) - timedelta(days=45)
+        db.query(ShareLink).filter(ShareLink.created_at < cutoff_date).delete()
+        # We don't commit here yet; it will commit with the new link below.
+    except Exception as e:
+        logger.warning(f"Failed to prune old share links: {e}")
+
+    # 2. JSON PREP
     payload_json = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
-    if len(payload_json.encode("utf-8")) > SHARE_LINK_MAX_PAYLOAD_BYTES:
+    raw_bytes = payload_json.encode("utf-8")
+    
+    if len(raw_bytes) > SHARE_LINK_MAX_PAYLOAD_BYTES:
         raise HTTPException(status_code=413, detail="Share payload is too large.")
 
+    # 3. ZLIB COMPRESSION
+    compressed_bytes = zlib.compress(raw_bytes)
+    # Convert binary back to a string and add our prefix tag
+    payload_to_store = "zlib:" + base64.b64encode(compressed_bytes).decode("utf-8")
+
+    # Log the savings just for fun!
+    logger.info(f"Compression saved {len(raw_bytes) - len(payload_to_store)} bytes!")
+
     for _ in range(20):
-        share_link = ShareLink(code=_generate_share_code(), payload_json=payload_json)
+        share_link = ShareLink(code=_generate_share_code(), payload_json=payload_to_store)
         db.add(share_link)
         try:
             db.commit()
@@ -103,6 +150,19 @@ def get_home_posters(
     }
 
 
+# @router.get("/share-links/{code}")
+# def get_share_link(code: str, db: Session = Depends(get_db)):
+#     code = _normalize_share_code(code)
+#     share_link = db.query(ShareLink).filter(ShareLink.code == code).first()
+#     if not share_link:
+#         raise HTTPException(status_code=404, detail="Share link not found.")
+
+#     try:
+#         snapshot = json.loads(share_link.payload_json)
+#     except Exception as exc:
+#         raise HTTPException(status_code=500, detail="Share link payload is invalid.") from exc
+
+#     return {"code": share_link.code, "snapshot": snapshot}
 @router.get("/share-links/{code}")
 def get_share_link(code: str, db: Session = Depends(get_db)):
     code = _normalize_share_code(code)
@@ -111,7 +171,18 @@ def get_share_link(code: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Share link not found.")
 
     try:
-        snapshot = json.loads(share_link.payload_json)
+        stored_payload = share_link.payload_json
+        
+        # 4. BACKWARDS-COMPATIBLE DECOMPRESSION
+        if stored_payload.startswith("zlib:"):
+            # It's a new, compressed link! Strip the prefix, decode, and decompress
+            compressed_bytes = base64.b64decode(stored_payload[5:])
+            raw_bytes = zlib.decompress(compressed_bytes)
+            snapshot = json.loads(raw_bytes.decode("utf-8"))
+        else:
+            # It's an old link from before we added compression. Parse it normally.
+            snapshot = json.loads(stored_payload)
+            
     except Exception as exc:
         raise HTTPException(status_code=500, detail="Share link payload is invalid.") from exc
 
@@ -356,7 +427,14 @@ async def post_tierlist(
             source_name = normalize_letterboxd_list_source_name(list_url)
             logger.info("tierlist parsed %s unique films from list_url=%s title=%s", len(films), list_url, list_title)
         else:
-            file_bytes = await file.read()
+            # file_bytes = await file.read()
+            # SAFE UPLOAD: Read in chunks and cap at 5MB to prevent memory exhaustion
+            MAX_UPLOAD_SIZE = 5 * 1024 * 1024
+            file_bytes = b""
+            while chunk := await file.read(1024 * 1024):  # Read 1MB at a time
+                file_bytes += chunk
+                if len(file_bytes) > MAX_UPLOAD_SIZE:
+                    raise HTTPException(status_code=413, detail="File is too large. Maximum size is 5MB.")
             # validate optional watched_month
             if watched_month is not None and not (1 <= watched_month <= 12):
                 raise HTTPException(status_code=400, detail="watched_month must be between 1 and 12")

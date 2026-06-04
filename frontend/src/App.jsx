@@ -73,7 +73,7 @@ const FOOTER_QUOTES = [
   '"Are you not entertained?" — Gladiator',
   '"This is where the fun begins." — Star Wars',
   '"A man chooses. A slave obeys." — BioShock',
-  '"Honey, don\'t say and stuff." — The Nice Guys',
+  '"Sweethart, don\'t say and stuff." — The Nice Guys',
   
 ]
 
@@ -1642,6 +1642,7 @@ export default function App() {
     // If there's a film recommendation in the mailbox, include it in the export header
     // Only show a recommendation in the export if THIS user has chosen one.
     try {
+      // track('Board_Exported')
       // const movieForExport = filmMailSurface?.currentRecommendation?.movie || filmMailSelectedMovie || window.__filmMailSelectedMovie || null
       const movieForExport = filmMailSelectedMovie || window.__filmMailSelectedMovie || null
       if (movieForExport) {
@@ -2120,6 +2121,7 @@ export default function App() {
   }
   async function handleShareBoard() {
     try {
+
       const response = await createShareLink(buildShareSnapshot())
       const shareCode = response?.code
       if (!shareCode) {
@@ -2128,8 +2130,10 @@ export default function App() {
 
       const shareUrl = `${window.location.origin}/?${BOARD_SHARE_PARAM}=${encodeURIComponent(shareCode)}`
       const shareText = buildShareCaption(shareUrl)
+      // track('Link_Generated', { template: selectedTemplate, hasCustomHeading: !!boardHeading })
 
       await copyShareLink(shareText)
+
       setShareMessage('Link copied.')
       setSharePromptOpen(true)
       window.setTimeout(() => setShareMessage(''), 4000)
@@ -2266,7 +2270,7 @@ function handleFilmMailMovieDrop(movie) {
       setFilmMailPassError('Add a short note before sending it forward.')
       return
     }
-
+// track('Film_Mail_Sent', { movieId: filmMailSelectedMovie.tmdbId })
     setFilmMailSubmitting(true)
     setFilmMailPassError('')
 
@@ -2784,7 +2788,7 @@ function handleFilmMailMovieDrop(movie) {
                 <span className="text-amber-300">ranked the way it deserves.</span>
               </h1>
               <p className="mt-3 max-w-lg text-[13px] leading-5 text-slate-300 sm:mt-5 sm:text-lg sm:leading-7">
-                Upload your Letterboxd export or drop in a public list link. Pick a template, drag your posters into place, and share the discourse.
+                Upload your Letterboxd export or drop in a public list link. Pick a template, drag your posters to their deserved tiers, and share the discourse.
               </p>
 
               <div className="mt-4 rounded-2xl border border-sky-400/20 bg-sky-400/8 px-3 py-3 text-[12px] leading-5 text-sky-200/80 sm:mt-6 sm:px-4 sm:text-sm sm:leading-6">
@@ -3079,48 +3083,88 @@ function handleFilmMailMovieDrop(movie) {
         </section>
 {/* --- NEW FLUID SCROLL TIPS SECTION --- */}
        {/* --- FLUID SCROLL TIPS SECTION --- */}
+        {/* --- FLUID SCROLL TIPS SECTION --- */}
         <section className="mt-16 mb-12 sm:mt-24 sm:mb-16">
           <FadeIn>
             <div className="overflow-hidden rounded-[2rem] border border-white/10 bg-slate-950/85 p-8 shadow-2xl shadow-black/40 ring-1 ring-white/5 backdrop-blur sm:p-10">
               
-             <div className="mb-8 border-b border-white/10 pb-6 sm:mb-10">
+              <div className="mb-8 border-b border-white/10 pb-6 sm:mb-10">
                 <h2 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
                   Things you're probably ignoring
                 </h2>
                 <p className="mt-2 text-sm text-slate-400">
-                  Who reads this anyways?
+                  Who reads this Anyways?
                 </p>
               </div>
 
+              {/* Grid: 2 rows of 3 items total (2 tips, 1 image placeholder) */}
               <div className="grid gap-8 sm:grid-cols-3">
+                {/* Row 1 */}
                 <div className="flex flex-col">
-                  <h3 className="mb-2 text-lg font-semibold text-sky-100">Settle/Amplify the debate</h3>
+                  <h3 className="mb-2 text-lg font-semibold text-sky-100">Rank what you watched</h3>
                   <p className="text-sm leading-6 text-slate-400">
-                    Make a public list on Letterboxd, add the movies everyone wants to judge, and paste the link above. Screen-share on Discord and let the chaos begin.
+                    Just upload your Letterboxd export, select the year and month, and rank films without any recency bias. It's your verdict, be proud.
+                  </p>
+                </div>
+                <div className="flex flex-col">
+                  <h3 className="mb-2 text-lg font-semibold text-sky-100">Settle/amplify the debate</h3>
+                  <p className="text-sm leading-6 text-slate-400">
+                    Make a public list on Letterboxd, add the movies everyone wants to judge, and paste the link above. Screen-share on Discord with friends and let the chaos begin.
                   </p>
                 </div>
                 
                 <div className="flex flex-col">
-                  <h3 className="mb-2 text-lg font-semibold text-amber-100">Your Tierbox, Your rules</h3>
+                  <h3 className="mb-2 text-lg font-semibold text-sky-100">You've Got Mail!</h3>
                   <p className="text-sm leading-6 text-slate-400">
-                    Hate our default templates? Use the <strong>Custom</strong> option to write your own unhinged tier names. You can also rename them on the fly while you rank. Go crazy!
+                    A reliable reccomendation from a previous user, will be waiting for you. Be sure to send your own prized possesion in the Film Mailbox for the future generation. Throw a digital bottle-in-the-ocean!
+                  </p>
+                </div>
+
+                {/* The Image Placeholder */}
+                
+
+                {/* Row 2 */}
+                <div className="flex flex-col">
+                  {/* <h3 className="mb-2 text-lg font-semibold text-emerald-100">Showcase and start an argument</h3>
+                  <p className="text-sm leading-6 text-slate-400">
+                    Export a crisp, high-res image of your board or generate a web link. Drop it in the group chat or Instagram story and watch the world burn.
+                  </p> */}
+                  <h3 className="mb-2 text-lg font-semibold text-amber-100">Your Tierbox. Your rules</h3>
+                  <p className="text-sm leading-6 text-slate-400">
+                    Hate our templates? Use the <strong>Custom</strong> option to write your own unhinged tier names. Rename them on the fly while you rank. Go crazy!
                   </p>
                 </div>
 
                 <div className="flex flex-col">
-                  <h3 className="mb-2 text-lg font-semibold text-emerald-100">Start an argument</h3>
+                  <h3 className="mb-2 text-lg font-semibold text-rose-100">Showcase and Start the argument</h3>
                   <p className="text-sm leading-6 text-slate-400">
-                    When you're done, export a crisp, high-res image of your board or generate a web link. Drop it in the group chat or Instagram stories and watch the world burn.
+                    Export a crisp, high-res image of your Tierbox or generate a web link. Drop it in the group chat or Instagram story and watch the world burn.
                   </p>
-                  <div className="mt-8 text-center text-xs text-slate-500">
-                  ...and rank, and share, and argue <del>and stuff</del>.
                 </div>
-                </div>
+
+                
+              {/* The Scorsese Placeholder */}
+                {/* The Scorsese Placeholder */}
+             {/* The Scorsese Placeholder */}
+              <div className="flex h-full items-center justify-center pt-4 sm:pt-0">
+                <img 
+                  src="/scorsese.png" 
+                  alt="Scorsese" 
+                  // mix-blend-lighten is the magic trick here!
+                  className="h-auto w-full max-w-[220px] object-contain opacity-80 mix-blend-lighten transition-all duration-500 hover:scale-105 hover:opacity-100 sm:max-w-[260px]"
+                />
+              </div>
+              </div>
+
+              {/* The Nice Guys reference */}
+              <div className="mt-12 text-center text-xs text-slate-600 italic">
+                ...and rank, and share, and argue <del>and stuff</del>.
               </div>
 
             </div>
           </FadeIn>
         </section>
+        {/* --------------------------------------- */}
         {/* --------------------------------------- */}
         {/* Error state */}
         {error && (

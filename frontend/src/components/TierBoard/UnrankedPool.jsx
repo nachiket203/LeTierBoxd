@@ -89,7 +89,7 @@ export default function UnrankedPool({ movies, hiddenMovieId, isShared }) {
         className="mt-4 flex w-full min-w-[280px] sm:min-w-[600px] lg:min-w-[1100px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/5 p-4 sm:p-8 text-center transition-all duration-700 animate-in fade-in zoom-in-95"
       >
         <p className="mb-4 sm:mb-6 text-sm sm:text-lg font-bold tracking-[0.1em] text-amber-300 uppercase drop-shadow-md">
-          YAY YOU RANKED THEM ALL. HERE IS YOUR REWARD:
+          YAYY! YOU RANKED THEM ALL!! HERE IS YOUR REWARD :
         </p>
         
         <div className="relative w-full max-w-5xl overflow-hidden rounded-2xl border border-amber-300/40 shadow-[0_0_30px_rgba(251,191,36,0.2)] bg-slate-950">
