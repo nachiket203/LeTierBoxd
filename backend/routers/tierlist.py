@@ -364,7 +364,7 @@ async def stream_tierlist(db: Session, source_name: str, year: int, films: List[
                 }
                 movies.append(movie_payload)
                 scrape.movie_count = len(movies)
-                db.commit()
+                db.flush()
                 yield json.dumps({"type": "movie", "movie": movie_payload, "index": len(movies), "total": len(films)}) + "\n"
 
             scrape.movie_count = len(movies)

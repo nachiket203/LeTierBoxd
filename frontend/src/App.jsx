@@ -2120,6 +2120,7 @@ export default function App() {
     return `Check out my Tierbox for ${loggedInYear} (${monthLabel}), ${shareUrl}, if you disagree, make your own.`
   }
   async function handleShareBoard() {
+    setShareMessage('Generating link...') // <-- ADD THIS FOR INSTANT FEEDBACK!
     try {
 
       const response = await createShareLink(buildShareSnapshot())

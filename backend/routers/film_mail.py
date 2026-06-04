@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional, List
+import random # <-- Add random
+from sqlalchemy.orm import joinedload
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -32,6 +34,11 @@ def rate_limiter(request: Request):
         
     history.append(now)
     _rate_limit_cache[client_ip] = history
+    
+    if random.random() < 0.05:
+        dead_keys = [ip for ip, stamps in _rate_limit_cache.items() if not stamps or stamps[-1] < now - 60]
+        for key in dead_keys:
+            del _rate_limit_cache[key]
 
 router = APIRouter(prefix="/film-mail", tags=["film-mail"])
 
@@ -260,6 +267,7 @@ def get_mailbox(
 ):
     recommendations = (
         db.query(FilmMailRecommendation)
+        .options(joinedload(FilmMailRecommendation.movie)) # <-- ADD THIS LINE
         .order_by(desc(FilmMailRecommendation.created_at), desc(FilmMailRecommendation.id))
         .offset(offset)
         .limit(limit)

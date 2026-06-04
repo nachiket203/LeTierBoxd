@@ -9,6 +9,7 @@ INITIAL_BACKOFF_SECONDS = 1
 REQUEST_TIMEOUT_SECONDS = 15
 
 
+_http_client = httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS)
 async def search_movie(title: str, year: int) -> Optional[Dict[str, Any]]:
     """Search TMDb for a movie by title and year. Returns first result or None.
 
@@ -25,8 +26,8 @@ async def search_movie(title: str, year: int) -> Optional[Dict[str, Any]]:
     backoff = INITIAL_BACKOFF_SECONDS
     for attempt in range(1, MAX_RETRIES + 1):
         try:
-            async with httpx.AsyncClient() as client:
-                resp = await client.get(f"{TMDB_BASE_URL}/search/movie", params=params, timeout=REQUEST_TIMEOUT_SECONDS)
+            # 2. USE THE GLOBAL CLIENT INSTEAD OF "async with httpx.AsyncClient()..."
+            resp = await _http_client.get(f"{TMDB_BASE_URL}/search/movie", params=params)
 
             if resp.status_code != 200:
                 return None
@@ -39,9 +40,7 @@ async def search_movie(title: str, year: int) -> Optional[Dict[str, Any]]:
                 raise
             await asyncio.sleep(backoff)
             backoff *= 2
-
         except Exception:
-            # Let callers handle unexpected exceptions; re-raise to preserve stack.
             raise
 
 

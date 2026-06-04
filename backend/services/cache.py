@@ -1,5 +1,6 @@
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload  # <-- ADD joinedload
 from models import Movie, ScrapeCache, UserWatchedMovie
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
@@ -51,9 +52,14 @@ def get_fresh_scrape(db: Session, username: str, year: int, allow_stale: bool = 
     return cache
 
 
+# def get_cached_movies(db: Session, scrape: ScrapeCache, watched_month: Optional[int] = None) -> List[Dict[str, Any]]:
 def get_cached_movies(db: Session, scrape: ScrapeCache, watched_month: Optional[int] = None) -> List[Dict[str, Any]]:
     """Return movies for a scrape from DB, optionally filtered by watched_month."""
-    query = db.query(UserWatchedMovie).filter_by(scrape_cache_id=scrape.id)
+    query = (
+        db.query(UserWatchedMovie)
+        .options(joinedload(UserWatchedMovie.movie)) 
+        .filter_by(scrape_cache_id=scrape.id)
+    )   
     if watched_month is not None:
         query = query.filter(UserWatchedMovie.watched_month == watched_month)
     watched = query.order_by(UserWatchedMovie.id.asc()).all()

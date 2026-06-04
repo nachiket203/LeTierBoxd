@@ -1,7 +1,6 @@
+import React, { useRef, useState } from 'react'
 import { useTierStore } from '../../store/tierStore'
 import { useMobile } from '../../hooks/useMobile'
-import { useRef, useState } from 'react'
-
 function PosterImage({ movie, isOverlay = false }) {
   const baseSrc = `https://image.tmdb.org/t/p/w185${movie.posterPath}`
   const [src, setSrc] = useState(baseSrc)
@@ -40,7 +39,7 @@ function PosterImage({ movie, isOverlay = false }) {
   )
 }
 
-export default function MoviePoster({ movie, isOverlay = false }) {
+const MoviePoster = ({ movie, isOverlay = false }) =>  {
   // 1. Destructure moveMovie, tierMovies, and unranked
   const { selectedMovieId, selectMovie, isEditing, tierMovies, unranked, moveMovie, showRatings } = useTierStore()
   const isMobile = useMobile()
@@ -146,3 +145,7 @@ export default function MoviePoster({ movie, isOverlay = false }) {
     </div>
   )
 }
+export default React.memo(MoviePoster, (prevProps, nextProps) => {
+  return prevProps.movie.tmdbId === nextProps.movie.tmdbId &&
+         prevProps.isOverlay === nextProps.isOverlay;
+})
