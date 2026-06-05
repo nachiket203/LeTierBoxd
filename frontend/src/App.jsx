@@ -522,10 +522,10 @@ function PageShell({ children, backgroundPosters = [] }) {
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-[#050816] text-white">
       {/* 1. Add z-0 to the backdrop so it stays behind everything */}
-      <div className="fixed inset-0 z-0"> 
+      <div className="fixed inset-0 z-0">
         <HomePosterBackdrop posters={backgroundPosters} />
       </div>
-      
+
       {/* 2. Give the content a relative position and z-10 to sit on top */}
       <div className="relative z-10 w-full">{children}</div>
     </div>
@@ -716,7 +716,7 @@ function LoadingPosterGrid() {
 // ─── Template editor ──────────────────────────────────────────────────────────
 
 function TemplateEditor({ draft, onChange, onApply, onCancel, error }) {
-    return (
+  return (
     <div className="rounded-[1.75rem] border border-white/10 bg-slate-950/75 p-5 shadow-2xl shadow-black/25 ring-1 ring-white/5 backdrop-blur">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -758,7 +758,7 @@ function TemplateEditor({ draft, onChange, onApply, onCancel, error }) {
           className="rounded-2xl bg-amber-400 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-amber-300 active:scale-95"
         >
 
-          
+
           Open my Tierbox →
         </button>
       </div>
@@ -787,7 +787,8 @@ export default function App() {
   })
 
   // 3. New state to trigger the post-download popup
-  // const [galleryPromptOpen, setGalleryPromptOpen] = useState(false)
+  const [galleryPromptOpen, setGalleryPromptOpen] = useState(false)
+  const [highlightMailbox, setHighlightMailbox] = useState(false)
   const sharedBoardCode = readSharedBoardCode()
   const savedSnapshot = sharedBoardCode ? null : readSavedBoardState()
   const legacySharedSnapshot = sharedBoardCode ? null : readSharedBoardState()
@@ -2203,11 +2204,12 @@ export default function App() {
       }
     }
 
-    // Slight delay so the UI doesn't violently snap from one modal to the next
-    if (sourceMode === 'export' && !hasContributedToMail) {
+    // UX Perfection: Instead of forcing the Mailbox modal open, 
+    // just leave a polite text nudge under the share button.
+    if (sourceMode === 'export') {
       setTimeout(() => {
-        openFilmMailPassForward()
-      }, 500) // Slight delay so the download doesn't stutter the animation
+        setGalleryPromptOpen(true)
+      }, 400)
     }
   }
 
@@ -2467,7 +2469,10 @@ export default function App() {
         onClose={() => setShowCommunityMailbox(false)}
         onRequestUnlock={() => {
           setShowCommunityMailbox(false) // Close the gallery
-          openFilmMailPassForward()      // Pop open their mailbox!
+          // openFilmMailPassForward()      // Pop open their mailbox!
+          window.scrollTo({ top: 0, behavior: 'smooth' })
+          setHighlightMailbox(true)
+          setTimeout(() => setHighlightMailbox(false), 2500)
         }}
       />
     )
@@ -2676,50 +2681,92 @@ export default function App() {
 
                 {hasMovies ? (
                   <>
-                    <div className="le-tierboard-export-surface">
-                      <TierBoard
-                        templateId={selectedTemplate}
-                        sourceMode={sourceMode} /* <-- ADD THIS LINE */
-                        isShared={!!sharedBoardCode}
-                        onBack={resetToHome}
-                        onShare={handleShareBoard}
-                        shareMessage={shareMessage}
-                        sharePromptOpen={sharePromptOpen}
-                        onSharePromptChoice={handleSharePromptChoice}
-                        showFilmMail={showFilmMail}
-                        filmMailSurface={filmMailSurface}
-                        filmMailLoading={filmMailSurfaceLoading}
-                        filmMailError={filmMailError}
-                        filmMailPassError={filmMailPassError}
-                        filmMailMailboxError={filmMailMailboxError}
-                        filmMailDropFlashMovie={filmMailDropFlashMovie}
-                        onOpenPreview={openFilmMailPreview}
-                        onOpenPassForward={openFilmMailPassForward}
-                        onOpenMailbox={openFilmMailbox}
-                        filmMailPreviewOpen={filmMailPreviewOpen}
-                        onClosePreview={closeFilmMailPreview}
-                        filmMailPassOpen={filmMailPassOpen}
-                        filmMailMailboxOpen={filmMailMailboxOpen}
-                        filmMailMailboxItems={filmMailMailboxItems}
-                        filmMailMailboxIndex={filmMailMailboxIndex}
-                        onMailboxNext={handleMailboxNext}
-                        onMailboxPrev={handleMailboxPrev}
-                        filmMailSelectedMovie={filmMailSelectedMovie}
-                        filmMailMessage={filmMailMessage}
-                        onFilmMailMessageChange={setFilmMailMessage}
-                        onFilmMailMovieDrop={handleFilmMailMovieDrop}
-                        onFilmMailSubmit={handleFilmMailSubmit}
-                        onClosePassForward={closeFilmMailPassForward}
-                        onCloseMailbox={closeFilmMailbox}
-                        onClearFilmMailMovie={handleClearFilmMailMovie}
-                        filmMailSubmitting={filmMailSubmitting}
-                        replacementMatchesCurrentSlot={filmMailReplacementMatchesCurrentSlot}
-                        filmMailPreviewFallbackRecommendation={filmMailPreviewFallbackRecommendation}
-                        filmMailHiddenMovieId={filmMailHiddenMovieId}
-                        onSwitchTemplates={() => setShowTemplateSwitcher((current) => !current)}
-                      />
+                    <div className={`le-tierboard-export-surface ${highlightMailbox ? 'trigger-wiggle' : ''}`}>                      <TierBoard
+                      templateId={selectedTemplate}
+                      sourceMode={sourceMode} /* <-- ADD THIS LINE */
+                      isShared={!!sharedBoardCode}
+                      onBack={resetToHome}
+                      onShare={handleShareBoard}
+                      shareMessage={shareMessage}
+                      sharePromptOpen={sharePromptOpen}
+                      onSharePromptChoice={handleSharePromptChoice}
+                      showFilmMail={showFilmMail}
+                      filmMailSurface={filmMailSurface}
+                      filmMailLoading={filmMailSurfaceLoading}
+                      filmMailError={filmMailError}
+                      filmMailPassError={filmMailPassError}
+                      filmMailMailboxError={filmMailMailboxError}
+                      filmMailDropFlashMovie={filmMailDropFlashMovie}
+                      onOpenPreview={openFilmMailPreview}
+                      onOpenPassForward={openFilmMailPassForward}
+                      onOpenMailbox={openFilmMailbox}
+                      filmMailPreviewOpen={filmMailPreviewOpen}
+                      onClosePreview={closeFilmMailPreview}
+                      filmMailPassOpen={filmMailPassOpen}
+                      filmMailMailboxOpen={filmMailMailboxOpen}
+                      filmMailMailboxItems={filmMailMailboxItems}
+                      filmMailMailboxIndex={filmMailMailboxIndex}
+                      onMailboxNext={handleMailboxNext}
+                      onMailboxPrev={handleMailboxPrev}
+                      filmMailSelectedMovie={filmMailSelectedMovie}
+                      filmMailMessage={filmMailMessage}
+                      onFilmMailMessageChange={setFilmMailMessage}
+                      onFilmMailMovieDrop={handleFilmMailMovieDrop}
+                      onFilmMailSubmit={handleFilmMailSubmit}
+                      onClosePassForward={closeFilmMailPassForward}
+                      onCloseMailbox={closeFilmMailbox}
+                      onClearFilmMailMovie={handleClearFilmMailMovie}
+                      filmMailSubmitting={filmMailSubmitting}
+                      replacementMatchesCurrentSlot={filmMailReplacementMatchesCurrentSlot}
+                      filmMailPreviewFallbackRecommendation={filmMailPreviewFallbackRecommendation}
+                      filmMailHiddenMovieId={filmMailHiddenMovieId}
+                      onSwitchTemplates={() => setShowTemplateSwitcher((current) => !current)}
+                    />
                     </div>
-                    
+                    {galleryPromptOpen && (
+                      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+                        <div className="w-full max-w-sm rounded-[2rem] border border-amber-400/20 bg-[#050816] p-6 text-center shadow-[0_0_50px_rgba(0,0,0,0.8)] ring-1 ring-white/10">
+
+                          <h3 className="text-2xl font-bold text-amber-500" style={{ fontFamily: 'Georgia, serif' }}>
+                            {hasContributedToMail ? 'POSTBOXD IS OPEN' : 'UNLOCK POSTBOXD'}
+                          </h3>
+
+                          <p className="mt-3 text-sm leading-relaxed text-slate-300">
+                            {hasContributedToMail
+                              ? "You've dropped a film in the mail! You have full access to Postboxd. Want to see what the community is watching?"
+                              : "There is a secret gallery of films passed forward by the community. To unlock it, close this prompt and drop a favorite film into the Postbox at the top of your board!"}
+                          </p>
+
+                          <div className="mt-8 flex flex-col gap-3">
+                            <button
+                              onClick={() => {
+                                setGalleryPromptOpen(false)
+                                if (hasContributedToMail) {
+                                  setShowCommunityMailbox(true)
+                                } else {
+                                  // Break the trap: just scroll them to the actual functional dropzone
+                                  window.scrollTo({ top: 0, behavior: 'smooth' })
+                                  setHighlightMailbox(true)
+                                  setTimeout(() => setHighlightMailbox(false), 2500)
+                                }
+                              }}
+                              className="rounded-xl bg-amber-500 px-4 py-3 text-sm font-bold uppercase tracking-wider text-slate-950 transition hover:bg-amber-400"
+                            >
+                              {hasContributedToMail ? 'Enter Postboxd' : 'Take me to the Postbox'}
+                            </button>
+
+                            <button
+                              onClick={() => setGalleryPromptOpen(false)}
+                              className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white"
+                            >
+                              Maybe Later
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    {/* ---------------------------------------- */}
+
                   </>
                 ) : isLoading ? (
                   <div className="rounded-[2rem] border border-white/10 bg-slate-950/70 p-8 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur">
@@ -3189,7 +3236,7 @@ export default function App() {
                 <div className="flex flex-col">
                   <h3 className="mb-2 text-lg font-semibold text-sky-100">You've Got Mail!</h3>
                   <p className="text-sm leading-6 text-slate-400">
-                    <strong>Postboxd</strong> : A reliable reccomendation from a previous user will be waiting for you. Be sure to send your own prized possesion in the Postbox for the future generation. 
+                    <strong>Postboxd</strong> : A reliable reccomendation from a previous user will be waiting for you. Be sure to send your own prized possesion in the Postbox for the future generation.
                   </p>
                 </div>
 
@@ -3267,7 +3314,7 @@ export default function App() {
               : 'text-slate-500 hover:text-slate-300'
               }`}
           >
-            {hasContributedToMail ? '🔓 View the Public PostboxD' : '🔒 Browse the Public Postbox'}
+            {hasContributedToMail ? 'View the Public PostboxD' : ' Browse the Public Postbox'}
           </button>
         </footer>
 
@@ -3298,6 +3345,31 @@ export default function App() {
           /* Stop wiggling if they hover over it */
           .le-film-mail-launcher:hover {
             animation: none !important;
+          }
+            /* The focused Mailbox Wiggle Animation */
+          @keyframes mailbox-attention {
+            0%, 100% { transform: rotate(0deg) scale(1); }
+            15% { transform: rotate(-15deg) scale(1.15); }
+            30% { transform: rotate(15deg) scale(1.15); }
+            45% { transform: rotate(-15deg) scale(1.15); }
+            60% { transform: rotate(15deg) scale(1.15); }
+            75% { transform: rotate(-15deg) scale(1.15); }
+            90% { transform: rotate(15deg) scale(1.15); }
+          }
+          
+          /* The default state is now completely still */
+          .le-film-mail-launcher {
+            transform-origin: bottom center !important; 
+            transition: transform 0.2s ease;
+          }
+          
+          .le-film-mail-launcher:hover {
+            transform: scale(1.05) !important;
+          }
+
+          /* The animation ONLY fires when the parent has our trigger class */
+          .trigger-wiggle .le-film-mail-launcher {
+            animation: mailbox-attention 0.8s ease-in-out 3 !important; /* Wiggles 3 times rapidly */
           }
         `}</style>
 
