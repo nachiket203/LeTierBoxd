@@ -140,7 +140,7 @@ return (
         {/* --- NEW: THE SUBTLE FILM MAIL TIP --- */}
         {!isShared && movies.length > 0 && (
           <p className="text-amber-400/60 text-[10px] sm:text-[11px] italic pr-1">
-            📬 Drag a favorite to the Mailbox on the top right.
+            📬 Put a favorite in the Mailbox on the top right.
           </p>
         )}
         {/* ------------------------------------ */}

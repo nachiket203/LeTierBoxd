@@ -73,7 +73,7 @@ const FOOTER_QUOTES = [
   '"Are you not entertained?" — Gladiator',
   '"This is where the fun begins." — Star Wars',
   '"A man chooses. A slave obeys." — BioShock',
-  '"Sweethart, don\'t say and stuff." — The Nice Guys',
+  '"Sweetheart, don\'t say and stuff." — The Nice Guys',
   
 ]
 
