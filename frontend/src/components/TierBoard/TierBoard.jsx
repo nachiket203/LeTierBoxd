@@ -349,7 +349,7 @@ const exactTrackWidth = 16 + (POSTERS_PER_ROW * 88) + ((POSTERS_PER_ROW - 1) * 8
           style={!isMobile ? { maxWidth: `${exactDesktopWidth}px` } : {}}
         >
 <UnrankedPool movies={unranked} hiddenMovieId={filmMailHiddenMovieId || filmMailDraggingMovieId}
-isShared={isShared} /* <--- ADD IT RIGHT HERE! */
+isShared={isShared} showFilmMail={showFilmMail} /* <--- ADD IT RIGHT HERE! */
 />        </div>
         <div className="le-share-controls mt-4 flex flex-col items-stretch gap-2 sm:items-center">
           <div className="flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">

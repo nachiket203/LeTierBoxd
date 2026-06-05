@@ -224,7 +224,7 @@ function FilmMailPreviewModal({ open, recommendation, fallbackRecommendation, lo
       <div className={`w-full max-w-none overflow-hidden rounded-t-[2rem] border border-white/10 bg-slate-950 shadow-2xl shadow-black/40 ring-1 ring-white/5 sm:max-w-md sm:rounded-[2rem] ${introReady ? 'translate-y-0 scale-100 opacity-100 transition-all duration-300 ease-out' : 'film-mail-preview-pop'}`}>
         <div className="flex items-start justify-between gap-4 border-b border-white/10 px-5 py-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.34em] text-amber-300/80">📬 You&apos;ve Got Mail!</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.34em] text-amber-300/80">📬POSTBOXD</p>
             <h3 className="mt-2 text-xl font-semibold text-white">
               {visibleRecommendation?.movie ? 'A recommendation from a visitor' : 'No Film Mail yet'}
             </h3>
@@ -255,7 +255,7 @@ function FilmMailPreviewModal({ open, recommendation, fallbackRecommendation, lo
                   <p className="text-sm font-semibold text-white">{visibleRecommendation.movie.title}</p>
                   <p className="mt-1 text-sm leading-6 text-slate-300">{visibleRecommendation.message}</p>
                   <p className="mt-2 text-xs uppercase tracking-[0.26em] text-slate-500">
-                    A mail from   
+                    A POST from   
                       
                     @{visibleRecommendation.senderUser} · 
                   </p>
@@ -267,14 +267,14 @@ function FilmMailPreviewModal({ open, recommendation, fallbackRecommendation, lo
             <div className="space-y-4">
               <div className="rounded-[1.5rem] border border-white/10 bg-white/5 p-5 text-center">
                 <img src="/mailbox.svg" alt="Mailbox illustration" className="mx-auto h-32 w-auto object-contain" />
-                <p className="mt-4 text-sm font-semibold text-white">No Film Mail yet.</p>
+                <p className="mt-4 text-sm font-semibold text-white">No post yet.</p>
                 <p className="mt-1 text-sm leading-6 text-slate-400">Be the first to leave a film behind for the next visitor.</p>
               </div>
             </div>
           )}
 
           <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 px-4 py-4 text-center text-slate-200">
-            <p className="text-xs font-semibold uppercase tracking-[0.34em] text-amber-300/80">Film Mailbox</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.34em] text-amber-300/80">PostBoxd</p>
             <p className="mt-2 text-base font-serif italic leading-7 text-slate-100/95">
               Pass on your recommendation to your successor, just put the Poster in the Postbox.
               DO YOUR DUTY!

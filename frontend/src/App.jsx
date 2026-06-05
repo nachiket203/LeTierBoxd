@@ -3,6 +3,7 @@ import { createShareLink, fetchShareLink, streamTierList, fetchFilmMailSurface, 
 import { useTierStore } from './store/tierStore'
 import TierBoard from './components/TierBoard/TierBoard'
 import { TIME_TRAVEL_PICKS } from './lib/timeTravelPick'
+import CommunityMailbox from './components/CommunityMailbox'
 
 const TEMPLATE_CHOICES = [
   {
@@ -42,7 +43,7 @@ const TEMPLATE_CHOICES = [
     description: 'Three verdicts. Every film earns its place on the spectrum.',
     tiers: ['Underrated', 'Properly Rated', 'Overrated'],
   },
-   {
+  {
     id: 'ooh-aah',
     label: 'OOH-AAH',
     description: 'WOAHH',
@@ -74,7 +75,7 @@ const FOOTER_QUOTES = [
   '"This is where the fun begins." — Star Wars',
   '"A man chooses. A slave obeys." — BioShock',
   '"Sweetheart, don\'t say and stuff." — The Nice Guys',
-  
+
 ]
 
 const TEMPLATE_QUOTES = [
@@ -110,7 +111,7 @@ const TEMPLATE_BACKGROUNDS = {
   'theatre-experience': '/theatre.jpg',
   'letterboxd-user': '/lb.png',
   'underrated-overrated': '/underrated-overrated.jpg',
-  'ooh-aah' : '/ooh-aah.png',
+  'ooh-aah': '/ooh-aah.png',
   custom: '/custom.jpg',
 }
 const MONTH_LABELS = [
@@ -144,6 +145,7 @@ const NEO_REWARD_SEEN_KEY = 'letierboxd.neo-reward-seen.v1'
 const FILM_MAIL_VIEWER_KEY = 'letierboxd.film-mail.viewer-key.v1'
 const STALL_TIMEOUT_MS = 30000 // consider failing if no progress for 30s
 // Health poller removed — backend is kept alive externally (cron).
+// const [showCommunityMailbox, setShowCommunityMailbox] = useState(false)
 
 function readSavedBoardState() {
   if (typeof window === 'undefined') return null
@@ -516,16 +518,28 @@ function HomePosterBackdrop({ posters }) {
     </div>
   )
 }
-
 function PageShell({ children, backgroundPosters = [] }) {
   return (
-    // REMOVED overflow-y-hidden so the user can scroll down!
-    <div className="relative min-h-screen overflow-x-hidden bg-[#050816] text-white">
-      <HomePosterBackdrop posters={backgroundPosters} />
-      <div className="relative">{children}</div>
+    <div className="relative min-h-screen w-full overflow-x-hidden bg-[#050816] text-white">
+      {/* 1. Add z-0 to the backdrop so it stays behind everything */}
+      <div className="fixed inset-0 z-0"> 
+        <HomePosterBackdrop posters={backgroundPosters} />
+      </div>
+      
+      {/* 2. Give the content a relative position and z-10 to sit on top */}
+      <div className="relative z-10 w-full">{children}</div>
     </div>
   )
 }
+// function PageShell({ children, backgroundPosters = [] }) {
+//   return (
+//     // REMOVED overflow-y-hidden so the user can scroll down!
+//     <div className="relative min-h-screen overflow-x-hidden bg-[#050816] text-white">
+//       <HomePosterBackdrop posters={backgroundPosters} />
+//       <div className="relative">{children}</div>
+//     </div>
+//   )
+// }
 
 // THE FLUID SCROLL ENGINE
 function FadeIn({ children, delay = 0 }) {
@@ -549,9 +563,8 @@ function FadeIn({ children, delay = 0 }) {
   return (
     <div
       ref={domRef}
-      className={`transition-all duration-1000 ease-out ${
-        isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-12'
-      }`}
+      className={`transition-all duration-1000 ease-out ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-12'
+        }`}
       style={{ transitionDelay: `${delay}ms` }}
     >
       {children}
@@ -702,8 +715,8 @@ function LoadingPosterGrid() {
 
 // ─── Template editor ──────────────────────────────────────────────────────────
 
-function TemplateEditor({ draft, onChange, onApply, onCancel }) {
-  return (
+function TemplateEditor({ draft, onChange, onApply, onCancel, error }) {
+    return (
     <div className="rounded-[1.75rem] border border-white/10 bg-slate-950/75 p-5 shadow-2xl shadow-black/25 ring-1 ring-white/5 backdrop-blur">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -729,12 +742,23 @@ function TemplateEditor({ draft, onChange, onApply, onCancel }) {
       </div>
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-400">You need at least two named tiers to continue.</p>
+        {error ? (
+          <p className="text-sm text-red-400">{error}</p>
+        ) : (
+          <p className="text-sm text-slate-400">You need at least two named tiers to continue.</p>
+        )}
+        {error ? (
+          <p className="text-sm font-semibold text-red-400">{error}</p>
+        ) : (
+          <p className="text-sm text-slate-400">You need at least two named tiers to continue.</p>
+        )}
         <button
           type="button"
           onClick={onApply}
           className="rounded-2xl bg-amber-400 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-amber-300 active:scale-95"
         >
+
+          
           Open my Tierbox →
         </button>
       </div>
@@ -745,6 +769,25 @@ function TemplateEditor({ draft, onChange, onApply, onCancel }) {
 // ─── App ──────────────────────────────────────────────────────────────────────
 
 export default function App() {
+
+  // 1. Check URL for '?gallery=true' so it can open directly in a new tab
+  const [showCommunityMailbox, setShowCommunityMailbox] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('gallery') === 'true'
+    }
+    return false
+  })
+
+  // 2. Read/Write to localStorage so the new tab remembers they paid the toll
+  const [hasContributedToMail, setHasContributedToMail] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return window.localStorage.getItem('letierboxd.has-contributed') === '1'
+    }
+    return false
+  })
+
+  // 3. New state to trigger the post-download popup
+  // const [galleryPromptOpen, setGalleryPromptOpen] = useState(false)
   const sharedBoardCode = readSharedBoardCode()
   const savedSnapshot = sharedBoardCode ? null : readSavedBoardState()
   const legacySharedSnapshot = sharedBoardCode ? null : readSharedBoardState()
@@ -1048,7 +1091,7 @@ export default function App() {
   }, [derivedBoardHeading])
 
   useEffect(() => {
-    if (typeof window === 'undefined' || screen === 'home' || !filmMailViewerKey || !filmMailViewerUser) {
+    if (typeof window === 'undefined' || screen === 'home' || !filmMailViewerKey || !filmMailViewerUser || sourceMode !== 'export') {
       return
     }
 
@@ -1196,7 +1239,9 @@ export default function App() {
     const handlePopState = (event) => {
       suppressHistoryPushRef.current = true
       setScreen(event.state?.screen || 'home')
+      setShowCommunityMailbox(false) // <-- ADD THIS
     }
+
 
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
@@ -1342,8 +1387,10 @@ export default function App() {
     setFilmMailMessage('')
     setFilmMailPassError('')
     setFilmMailMailboxError('')
-    setFilmMailPreviewOpen(true)
-    setFilmMailSurfaceLoading(true)
+    // setFilmMailPreviewOpen(true)
+    // setFilmMailSurfaceLoading(true)
+    setFilmMailPreviewOpen(sourceModeValue === 'export')
+    setFilmMailSurfaceLoading(sourceModeValue === 'export')
     setSourceUsername('')
     setLoading(true)
     setError(null)
@@ -1477,6 +1524,7 @@ export default function App() {
   }
 
   function resetToHome() {
+    setShowCommunityMailbox(false) // <-- ADD THIS
     stopActiveLoad()
     setLoading(false)
     setError(null)
@@ -1870,7 +1918,7 @@ export default function App() {
     //     } catch (err) { 
     //       console.error('Export styling failed', err) 
     //     }
-// Define a fallback width that we will update dynamically
+    // Define a fallback width that we will update dynamically
     let exportCanvasWidth = 1080;
 
     try {
@@ -1879,7 +1927,7 @@ export default function App() {
       // 1. Calculate dynamic width based on your actual longest row!
       const tracks = Array.from(clone.querySelectorAll('[data-tier-track]'));
       const unrankedTrack = clone.querySelector('.unranked-pool > div > div:last-child');
-      
+
       let maxPosters = 0;
       tracks.forEach(track => {
         const count = track.querySelectorAll('.movie-poster').length;
@@ -1892,7 +1940,7 @@ export default function App() {
 
       // If board is empty, default to at least 3 wide for aesthetics
       const POSTERS_PER_ROW = Math.max(6, Math.min(maxPosters, 10));
-      
+
       const LABEL_WIDTH = 148;
       const POSTER_WIDTH = 88; // Match the standard desktop size
       const GAP = 8;
@@ -2147,14 +2195,19 @@ export default function App() {
   async function handleSharePromptChoice(shouldDownload) {
     setSharePromptOpen(false)
 
-    if (!shouldDownload) {
-      return
+    if (shouldDownload) {
+      try {
+        await downloadBoardImage()
+      } catch (err) {
+        console.error('Save failed', err)
+      }
     }
 
-    try {
-      await downloadBoardImage()
-    } catch (err) {
-      console.error('Save failed', err)
+    // Slight delay so the UI doesn't violently snap from one modal to the next
+    if (sourceMode === 'export' && !hasContributedToMail) {
+      setTimeout(() => {
+        openFilmMailPassForward()
+      }, 500) // Slight delay so the download doesn't stutter the animation
     }
   }
 
@@ -2184,23 +2237,23 @@ export default function App() {
   function openFilmMailPassForward() {
     setFilmMailPassError('')
     setFilmMailPreviewOpen(false)
-    
+
     // We already have selectedMovieId, tierMovies, and unranked in scope!
     if (!filmMailSelectedMovie && selectedMovieId) {
       let movie = null
-      
+
       // Look for the movie in the tiers
       for (const t of Object.keys(tierMovies || {})) {
         const found = (tierMovies[t] || []).find(m => m.tmdbId === selectedMovieId)
         if (found) { movie = found; break }
       }
-      
+
       // Look for the movie in the unranked pool
       if (!movie) {
         const found = (unranked || []).find(m => m.tmdbId === selectedMovieId)
         if (found) movie = found
       }
-      
+
       if (movie) {
         setFilmMailSelectedMovie(movie)
         // Clean up the UI by removing the white selection ring from the board
@@ -2232,7 +2285,7 @@ export default function App() {
     }
   }
 
-function handleFilmMailMovieDrop(movie) {
+  function handleFilmMailMovieDrop(movie) {
     setFilmMailSelectedMovie(movie)
     window.__filmMailSelectedMovie = movie // <-- ADD THIS
     setFilmMailPassError('')
@@ -2271,7 +2324,7 @@ function handleFilmMailMovieDrop(movie) {
       setFilmMailPassError('Add a short note before sending it forward.')
       return
     }
-// track('Film_Mail_Sent', { movieId: filmMailSelectedMovie.tmdbId })
+    // track('Film_Mail_Sent', { movieId: filmMailSelectedMovie.tmdbId })
     setFilmMailSubmitting(true)
     setFilmMailPassError('')
 
@@ -2284,7 +2337,9 @@ function handleFilmMailMovieDrop(movie) {
         message: filmMailMessage.trim().slice(0, 120),
         viewer_key: filmMailViewerKey,
       })
-
+      setHasContributedToMail(true) // <-- ADD THIS HERE: They paid the toll!
+      try { window.localStorage.setItem('letierboxd.has-contributed', '1') } catch { } // <-- ADD THIS
+      closeFilmMailPassForward()
       closeFilmMailPassForward()
       setFilmMailMessage('')
       setFilmMailSelectedMovie(null)
@@ -2402,7 +2457,21 @@ function handleFilmMailMovieDrop(movie) {
     setShowTemplateSwitcher(false)
     setShowCustomEditor(false)
   }
-
+  // UPDATE THE RETURN STATEMENT:
+  if (showCommunityMailbox) {
+    return (
+      <CommunityMailbox
+        hasContributed={hasContributedToMail}
+        sourceMode={sourceMode} // <-- PASS THIS DOWN
+        screen={screen}
+        onClose={() => setShowCommunityMailbox(false)}
+        onRequestUnlock={() => {
+          setShowCommunityMailbox(false) // Close the gallery
+          openFilmMailPassForward()      // Pop open their mailbox!
+        }}
+      />
+    )
+  }
   if (sharedBoardCode && sharedBoardLoading) {
     return (
       <PageShell>
@@ -2606,49 +2675,52 @@ function handleFilmMailMovieDrop(movie) {
                 )}
 
                 {hasMovies ? (
-                  <div className="le-tierboard-export-surface">
-                    <TierBoard
-                      templateId={selectedTemplate}
-                      sourceMode={sourceMode} /* <-- ADD THIS LINE */
-                      isShared={!!sharedBoardCode}
-                      onBack={resetToHome}
-                      onShare={handleShareBoard}
-                      shareMessage={shareMessage}
-                      sharePromptOpen={sharePromptOpen}
-                      onSharePromptChoice={handleSharePromptChoice}
-                      showFilmMail={showFilmMail}
-                      filmMailSurface={filmMailSurface}
-                      filmMailLoading={filmMailSurfaceLoading}
-                      filmMailError={filmMailError}
-                      filmMailPassError={filmMailPassError}
-                      filmMailMailboxError={filmMailMailboxError}
-                      filmMailDropFlashMovie={filmMailDropFlashMovie}
-                      onOpenPreview={openFilmMailPreview}
-                      onOpenPassForward={openFilmMailPassForward}
-                      onOpenMailbox={openFilmMailbox}
-                      filmMailPreviewOpen={filmMailPreviewOpen}
-                      onClosePreview={closeFilmMailPreview}
-                      filmMailPassOpen={filmMailPassOpen}
-                      filmMailMailboxOpen={filmMailMailboxOpen}
-                      filmMailMailboxItems={filmMailMailboxItems}
-                      filmMailMailboxIndex={filmMailMailboxIndex}
-                      onMailboxNext={handleMailboxNext}
-                      onMailboxPrev={handleMailboxPrev}
-                      filmMailSelectedMovie={filmMailSelectedMovie}
-                      filmMailMessage={filmMailMessage}
-                      onFilmMailMessageChange={setFilmMailMessage}
-                      onFilmMailMovieDrop={handleFilmMailMovieDrop}
-                      onFilmMailSubmit={handleFilmMailSubmit}
-                      onClosePassForward={closeFilmMailPassForward}
-                      onCloseMailbox={closeFilmMailbox}
-                      onClearFilmMailMovie={handleClearFilmMailMovie}
-                      filmMailSubmitting={filmMailSubmitting}
-                      replacementMatchesCurrentSlot={filmMailReplacementMatchesCurrentSlot}
-                      filmMailPreviewFallbackRecommendation={filmMailPreviewFallbackRecommendation}
-                      filmMailHiddenMovieId={filmMailHiddenMovieId}
-                      onSwitchTemplates={() => setShowTemplateSwitcher((current) => !current)}
-                    />
-                  </div>
+                  <>
+                    <div className="le-tierboard-export-surface">
+                      <TierBoard
+                        templateId={selectedTemplate}
+                        sourceMode={sourceMode} /* <-- ADD THIS LINE */
+                        isShared={!!sharedBoardCode}
+                        onBack={resetToHome}
+                        onShare={handleShareBoard}
+                        shareMessage={shareMessage}
+                        sharePromptOpen={sharePromptOpen}
+                        onSharePromptChoice={handleSharePromptChoice}
+                        showFilmMail={showFilmMail}
+                        filmMailSurface={filmMailSurface}
+                        filmMailLoading={filmMailSurfaceLoading}
+                        filmMailError={filmMailError}
+                        filmMailPassError={filmMailPassError}
+                        filmMailMailboxError={filmMailMailboxError}
+                        filmMailDropFlashMovie={filmMailDropFlashMovie}
+                        onOpenPreview={openFilmMailPreview}
+                        onOpenPassForward={openFilmMailPassForward}
+                        onOpenMailbox={openFilmMailbox}
+                        filmMailPreviewOpen={filmMailPreviewOpen}
+                        onClosePreview={closeFilmMailPreview}
+                        filmMailPassOpen={filmMailPassOpen}
+                        filmMailMailboxOpen={filmMailMailboxOpen}
+                        filmMailMailboxItems={filmMailMailboxItems}
+                        filmMailMailboxIndex={filmMailMailboxIndex}
+                        onMailboxNext={handleMailboxNext}
+                        onMailboxPrev={handleMailboxPrev}
+                        filmMailSelectedMovie={filmMailSelectedMovie}
+                        filmMailMessage={filmMailMessage}
+                        onFilmMailMessageChange={setFilmMailMessage}
+                        onFilmMailMovieDrop={handleFilmMailMovieDrop}
+                        onFilmMailSubmit={handleFilmMailSubmit}
+                        onClosePassForward={closeFilmMailPassForward}
+                        onCloseMailbox={closeFilmMailbox}
+                        onClearFilmMailMovie={handleClearFilmMailMovie}
+                        filmMailSubmitting={filmMailSubmitting}
+                        replacementMatchesCurrentSlot={filmMailReplacementMatchesCurrentSlot}
+                        filmMailPreviewFallbackRecommendation={filmMailPreviewFallbackRecommendation}
+                        filmMailHiddenMovieId={filmMailHiddenMovieId}
+                        onSwitchTemplates={() => setShowTemplateSwitcher((current) => !current)}
+                      />
+                    </div>
+                    
+                  </>
                 ) : isLoading ? (
                   <div className="rounded-[2rem] border border-white/10 bg-slate-950/70 p-8 text-center shadow-2xl shadow-black/20 ring-1 ring-white/5 backdrop-blur">
                     <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/5 text-2xl">
@@ -2808,7 +2880,7 @@ function handleFilmMailMovieDrop(movie) {
                     className="inline-flex items-center justify-center rounded-xl bg-amber-400 px-4 py-2 font-semibold text-slate-950 transition hover:bg-amber-300"
                   >
                     Open Letterboxd Login <br />
-                     {/* (Open in new tab) */}
+                    {/* (Open in new tab) */}
                   </a>
                 </div>
               </div>
@@ -3082,13 +3154,13 @@ function handleFilmMailMovieDrop(movie) {
             </div>
           </div>
         </section>
-{/* --- NEW FLUID SCROLL TIPS SECTION --- */}
-       {/* --- FLUID SCROLL TIPS SECTION --- */}
+        {/* --- NEW FLUID SCROLL TIPS SECTION --- */}
+        {/* --- FLUID SCROLL TIPS SECTION --- */}
         {/* --- FLUID SCROLL TIPS SECTION --- */}
         <section className="mt-16 mb-12 sm:mt-24 sm:mb-16">
           <FadeIn>
             <div className="overflow-hidden rounded-[2rem] border border-white/10 bg-slate-950/85 p-8 shadow-2xl shadow-black/40 ring-1 ring-white/5 backdrop-blur sm:p-10">
-              
+
               <div className="mb-8 border-b border-white/10 pb-6 sm:mb-10">
                 <h2 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
                   Things you're probably ignoring
@@ -3113,16 +3185,16 @@ function handleFilmMailMovieDrop(movie) {
                     Make a public list on Letterboxd, add the movies everyone wants to judge, and paste the link above. Screen-share on Discord with friends and let the chaos begin.
                   </p>
                 </div>
-                
+
                 <div className="flex flex-col">
                   <h3 className="mb-2 text-lg font-semibold text-sky-100">You've Got Mail!</h3>
                   <p className="text-sm leading-6 text-slate-400">
-                    A reliable reccomendation from a previous user, will be waiting for you. Be sure to send your own prized possesion in the Film Mailbox for the future generation. Throw a digital bottle-in-the-ocean!
+                    <strong>Postboxd</strong> : A reliable reccomendation from a previous user will be waiting for you. Be sure to send your own prized possesion in the Postbox for the future generation. 
                   </p>
                 </div>
 
                 {/* The Image Placeholder */}
-                
+
 
                 {/* Row 2 */}
                 <div className="flex flex-col">
@@ -3143,18 +3215,18 @@ function handleFilmMailMovieDrop(movie) {
                   </p>
                 </div>
 
-                
-              {/* The Scorsese Placeholder */}
+
                 {/* The Scorsese Placeholder */}
-             {/* The Scorsese Placeholder */}
-              <div className="flex h-full items-center justify-center pt-4 sm:pt-0">
-                <img 
-                  src="/scorsese.png" 
-                  alt="Scorsese" 
-                  // mix-blend-lighten is the magic trick here!
-                  className="h-auto w-full max-w-[220px] object-contain opacity-80 mix-blend-lighten transition-all duration-500 hover:scale-105 hover:opacity-100 sm:max-w-[260px]"
-                />
-              </div>
+                {/* The Scorsese Placeholder */}
+                {/* The Scorsese Placeholder */}
+                <div className="flex h-full items-center justify-center pt-4 sm:pt-0">
+                  <img
+                    src="/scorsese.png"
+                    alt="Scorsese"
+                    // mix-blend-lighten is the magic trick here!
+                    className="h-auto w-full max-w-[220px] object-contain opacity-80 mix-blend-lighten transition-all duration-500 hover:scale-105 hover:opacity-100 sm:max-w-[260px]"
+                  />
+                </div>
               </div>
 
               {/* The Nice Guys reference */}
@@ -3174,13 +3246,31 @@ function handleFilmMailMovieDrop(movie) {
           </p>
         )}
 
-       {/* Footer */}
+        {/* Footer */}
         <footer className="mt-10 text-center">
           <p className="text-sm italic text-slate-400 transition-opacity duration-300">
             {footerQuote}
           </p>
+          {/* THE DYNAMIC ENTRY BUTTON */}
+          <button
+            // onClick={() => {
+            //   if (hasContributedToMail) {
+            //     setShowCommunityMailbox(true)
+            //   } else {
+            //     setFilmMailPassError('Drop a film in the Mailbox first to unlock the Community Gallery!')
+            //     setFilmMailPassOpen(true) // Automatically pop open the mailbox to prompt them!
+            //   }
+            // }}
+            onClick={() => setShowCommunityMailbox(true)}
+            className={`text-xs font-semibold tracking-widest uppercase transition-colors ${hasContributedToMail
+              ? 'text-amber-500 hover:text-amber-400 drop-shadow-[0_0_8px_rgba(245,158,11,0.5)]'
+              : 'text-slate-500 hover:text-slate-300'
+              }`}
+          >
+            {hasContributedToMail ? '🔓 View the Public PostboxD' : '🔒 Browse the Public Postbox'}
+          </button>
         </footer>
-        
+
         {/* UPDATE YOUR STYLE BLOCK TO THIS */}
         <style>{`
           @keyframes tierbox-border-sweep {

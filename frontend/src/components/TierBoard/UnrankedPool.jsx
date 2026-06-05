@@ -48,7 +48,7 @@ function SortablePoster({ movie, disabled, hiddenMovieId }) {
 }
 
 // FIX 2: Added isShared to the props right here!
-export default function UnrankedPool({ movies, hiddenMovieId, isShared }) {
+export default function UnrankedPool({ movies, hiddenMovieId, isShared,showFilmMail }) {
   const { setNodeRef } = useDroppable({ id: 'unranked' })
   const { selectedMovieId, selectMovie, isEditing, isLoading, tierMovies, unranked, moveMovie } = useTierStore()
   const isMobile = useMobile()
@@ -138,9 +138,9 @@ return (
         </p>
 
         {/* --- NEW: THE SUBTLE FILM MAIL TIP --- */}
-        {!isShared && movies.length > 0 && (
+        {!isShared && showFilmMail && movies.length > 0 && (
           <p className="text-amber-400/60 text-[10px] sm:text-[11px] italic pr-1">
-            📬 Put a favorite in the Mailbox on the top right.
+            📬 Put a favorite in the Postbox on the top right.
           </p>
         )}
         {/* ------------------------------------ */}
