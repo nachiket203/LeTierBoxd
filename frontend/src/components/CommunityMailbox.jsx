@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { fetchFilmMailbox } from '../lib/api'
 
 import { motion, AnimatePresence } from 'framer-motion'
@@ -192,40 +192,101 @@ return (
 // ----------------------------------------------------
 // Sub-Component: The Poster Card
 // ----------------------------------------------------
+// function MailboxPosterCard({ mail, onClick, index = 0 }) {
+//   const { movie, message, senderUser, periodLabel } = mail
+
+//   return (
+//     <div 
+//       onClick={onClick}
+//       className="animate-poster-cascade group relative aspect-[2/3] w-full cursor-pointer overflow-hidden rounded-xl bg-gray-900 shadow-xl shadow-black/40 transition-transform duration-300 hover:z-50 md:hover:scale-105"
+//       // 3. Add the dynamic delay style!
+//       style={{
+//         animationDelay: `${index * 60}ms`
+//       }}
+//     >
+      
+//       {/* 1. The TMDb Poster (md:group-hover ensures it only dims on PC) */}
+//       {movie?.posterPath ? (
+//         <img 
+//           src={`https://image.tmdb.org/t/p/w342${movie.posterPath}`} 
+//           alt={movie.title}
+//           loading="lazy"
+//           className="h-full w-full object-cover transition-opacity duration-300 md:group-hover:opacity-20"
+//         />
+//       ) : (
+//         <div className="flex h-full w-full items-center justify-center p-4 text-center text-xs text-gray-500 md:group-hover:opacity-10">
+//           {movie?.title || 'Unknown Film'}
+//         </div>
+//       )}
+
+//       {/* 2. The PC Hover Overlay (Hidden on Mobile) */}
+//       <div className="absolute inset-0 hidden flex-col justify-between p-4 opacity-0 transition-opacity duration-300 md:flex md:group-hover:opacity-100">
+        
+//         <div>
+//           <h3 className="line-clamp-2 text-sm font-bold text-white drop-shadow-md">
+//             {movie?.title}
+//           </h3>
+//           <p className="text-[10px] text-white/60">{movie?.year}</p>
+//         </div>
+
+//         <div className="my-2 flex-1 overflow-y-auto pt-2">
+//           <p className="text-xs font-medium italic leading-relaxed text-amber-200 drop-shadow-md">
+//             "{message}"
+//           </p>
+//         </div>
+
+//         <div className="border-t border-white/20 pt-2 text-[10px] text-white/80">
+//           <p>Sent by <span className="font-bold text-amber-400">{senderUser}</span></p>
+//           <p className="text-[9px] text-white/40">{periodLabel}</p>
+//         </div>
+//       </div>
+
+//     </div>
+//   )
+// }
 function MailboxPosterCard({ mail, onClick, index = 0 }) {
   const { movie, message, senderUser, periodLabel } = mail
+  const [tapped, setTapped] = useState(false)
+  const touchRef = useRef(false)
+
+  function handleClick() {
+    // touch devices: toggle overlay in-place, no modal
+    if (touchRef.current) {
+      touchRef.current = false
+      setTapped(v => !v)
+      return
+    }
+    // mouse: open full modal
+    onClick?.()
+  }
 
   return (
-    <div 
-      onClick={onClick}
+    <div
+      onTouchStart={() => { touchRef.current = true }}
+      onClick={handleClick}
       className="animate-poster-cascade group relative aspect-[2/3] w-full cursor-pointer overflow-hidden rounded-xl bg-gray-900 shadow-xl shadow-black/40 transition-transform duration-300 hover:z-50 md:hover:scale-105"
-      // 3. Add the dynamic delay style!
-      style={{
-        animationDelay: `${index * 60}ms`
-      }}
+      style={{ animationDelay: `${index * 60}ms` }}
     >
-      
-      {/* 1. The TMDb Poster (md:group-hover ensures it only dims on PC) */}
       {movie?.posterPath ? (
-        <img 
-          src={`https://image.tmdb.org/t/p/w342${movie.posterPath}`} 
+        <img
+          src={`https://image.tmdb.org/t/p/w342${movie.posterPath}`}
           alt={movie.title}
           loading="lazy"
-          className="h-full w-full object-cover transition-opacity duration-300 md:group-hover:opacity-20"
+          className={`h-full w-full object-cover transition-opacity duration-300 ${tapped ? 'opacity-20' : ''} md:group-hover:opacity-20`}
         />
       ) : (
-        <div className="flex h-full w-full items-center justify-center p-4 text-center text-xs text-gray-500 md:group-hover:opacity-10">
+        <div className={`flex h-full w-full items-center justify-center p-4 text-center text-xs text-gray-500 transition-opacity ${tapped ? 'opacity-10' : ''}`}>
           {movie?.title || 'Unknown Film'}
         </div>
       )}
 
-      {/* 2. The PC Hover Overlay (Hidden on Mobile) */}
-      <div className="absolute inset-0 hidden flex-col justify-between p-4 opacity-0 transition-opacity duration-300 md:flex md:group-hover:opacity-100">
-        
+      {/* overlay — hover on desktop, tap-toggle on mobile */}
+      <div className={`absolute inset-0 flex flex-col justify-between p-4 transition-opacity duration-300
+        ${tapped ? 'opacity-100' : 'opacity-0'}
+        md:opacity-0 md:group-hover:opacity-100`}
+      >
         <div>
-          <h3 className="line-clamp-2 text-sm font-bold text-white drop-shadow-md">
-            {movie?.title}
-          </h3>
+          <h3 className="line-clamp-2 text-sm font-bold text-white drop-shadow-md">{movie?.title}</h3>
           <p className="text-[10px] text-white/60">{movie?.year}</p>
         </div>
 
@@ -240,7 +301,6 @@ function MailboxPosterCard({ mail, onClick, index = 0 }) {
           <p className="text-[9px] text-white/40">{periodLabel}</p>
         </div>
       </div>
-
     </div>
   )
 }
@@ -248,41 +308,114 @@ function MailboxPosterCard({ mail, onClick, index = 0 }) {
 // ----------------------------------------------------
 // NEW Sub-Component: The Detail Modal
 // ----------------------------------------------------
+// function MailboxModal({ mail, onClose }) {
+//   const { movie, message, senderUser, periodLabel } = mail
+
+//   // Lock background scrolling while the modal is open
+//   useEffect(() => {
+//     document.body.style.overflow = 'hidden'
+//     return () => { document.body.style.overflow = 'auto' }
+//   }, [])
+
+//   return (
+//     <div 
+//       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+//       onClick={onClose} // Clicking the dark background closes it
+//     >
+//       {/* Stop clicks inside the modal from closing it */}
+//       <div 
+//         className="relative w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#0a0f24] shadow-[0_0_40px_rgba(0,0,0,0.8)]"
+//         onClick={(e) => e.stopPropagation()} 
+//       >
+        
+//         {/* Close X Button */}
+//         <button 
+//           onClick={onClose}
+//           className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur transition hover:bg-black/80"
+//         >
+//           ✕
+//         </button>
+
+//         <div className="flex flex-col sm:flex-row">
+          
+//           {/* Top/Left: The Poster Image */}
+//           <div className="h-64 w-full shrink-0 bg-slate-900 sm:h-auto sm:w-2/5">
+//             {movie?.posterPath ? (
+//               <img 
+//                 src={`https://image.tmdb.org/t/p/w342${movie.posterPath}`} 
+//                 alt={movie.title}
+//                 className="h-full w-full object-cover object-top"
+//               />
+//             ) : (
+//               <div className="flex h-full items-center justify-center text-xs text-gray-500">
+//                 {movie?.title}
+//               </div>
+//             )}
+//           </div>
+
+//           {/* Bottom/Right: The Message Content */}
+//           <div className="flex flex-1 flex-col justify-between p-5 sm:p-6">
+//             <div>
+//               <h3 className="text-xl font-bold leading-tight text-white drop-shadow-md">
+//                 {movie?.title}
+//               </h3>
+//               <p className="mt-1 text-sm text-white/50">{movie?.year}</p>
+//             </div>
+
+//             <div className="my-5">
+//               <p className="text-sm font-medium italic leading-relaxed text-amber-200 drop-shadow-md">
+//                 "{message}"
+//               </p>
+//             </div>
+
+//             <div className="border-t border-white/10 pt-3 text-xs text-white/80">
+//               <p>Sent by <span className="font-bold text-amber-400">{senderUser}</span></p>
+//               <p className="mt-0.5 text-[10px] text-white/40">{periodLabel}</p>
+//             </div>
+//           </div>
+          
+//         </div>
+//       </div>
+//     </div>
+//   )
+// }
 function MailboxModal({ mail, onClose }) {
   const { movie, message, senderUser, periodLabel } = mail
 
-  // Lock background scrolling while the modal is open
   useEffect(() => {
     document.body.style.overflow = 'hidden'
     return () => { document.body.style.overflow = 'auto' }
   }, [])
 
   return (
-    <div 
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-      onClick={onClose} // Clicking the dark background closes it
+    <div
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4"
+      onClick={onClose}
     >
-      {/* Stop clicks inside the modal from closing it */}
-      <div 
-        className="relative w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#0a0f24] shadow-[0_0_40px_rgba(0,0,0,0.8)]"
-        onClick={(e) => e.stopPropagation()} 
+      <div
+        className="relative w-full overflow-hidden rounded-t-3xl border border-white/10 bg-[#0a0f24] shadow-[0_0_40px_rgba(0,0,0,0.8)] sm:max-w-md sm:rounded-2xl"
+        onClick={(e) => e.stopPropagation()}
       >
-        
-        {/* Close X Button */}
-        <button 
+        {/* Drag handle — mobile only */}
+        <div className="flex justify-center pt-3 pb-1 sm:hidden">
+          <div className="h-1 w-10 rounded-full bg-white/20" />
+        </div>
+
+        {/* Close button — desktop only */}
+        <button
           onClick={onClose}
-          className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur transition hover:bg-black/80"
+          className="absolute right-3 top-3 z-10 hidden h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur transition hover:bg-black/80 sm:flex"
         >
           ✕
         </button>
 
-        <div className="flex flex-col sm:flex-row">
-          
-          {/* Top/Left: The Poster Image */}
-          <div className="h-64 w-full shrink-0 bg-slate-900 sm:h-auto sm:w-2/5">
+        <div className="flex max-h-[80vh] flex-col overflow-y-auto sm:max-h-none sm:flex-row">
+
+          {/* Poster */}
+          <div className="flex h-48 w-full shrink-0 items-center justify-center bg-slate-900 sm:h-auto sm:w-2/5">
             {movie?.posterPath ? (
-              <img 
-                src={`https://image.tmdb.org/t/p/w342${movie.posterPath}`} 
+              <img
+                src={`https://image.tmdb.org/t/p/w342${movie.posterPath}`}
                 alt={movie.title}
                 className="h-full w-full object-cover object-top"
               />
@@ -293,17 +426,17 @@ function MailboxModal({ mail, onClose }) {
             )}
           </div>
 
-          {/* Bottom/Right: The Message Content */}
+          {/* Content */}
           <div className="flex flex-1 flex-col justify-between p-5 sm:p-6">
             <div>
-              <h3 className="text-xl font-bold leading-tight text-white drop-shadow-md">
+              <h3 className="text-xl font-bold leading-tight text-white">
                 {movie?.title}
               </h3>
               <p className="mt-1 text-sm text-white/50">{movie?.year}</p>
             </div>
 
             <div className="my-5">
-              <p className="text-sm font-medium italic leading-relaxed text-amber-200 drop-shadow-md">
+              <p className="text-sm font-medium italic leading-relaxed text-amber-200">
                 "{message}"
               </p>
             </div>
@@ -312,8 +445,15 @@ function MailboxModal({ mail, onClose }) {
               <p>Sent by <span className="font-bold text-amber-400">{senderUser}</span></p>
               <p className="mt-0.5 text-[10px] text-white/40">{periodLabel}</p>
             </div>
+
+            {/* Close tap target — mobile only */}
+            <button
+              onClick={onClose}
+              className="mt-4 w-full rounded-2xl border border-white/10 bg-white/5 py-3 text-sm font-semibold text-white sm:hidden"
+            >
+              Close
+            </button>
           </div>
-          
         </div>
       </div>
     </div>
