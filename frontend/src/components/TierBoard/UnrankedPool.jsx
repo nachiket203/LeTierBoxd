@@ -122,18 +122,29 @@ export default function UnrankedPool({ movies, hiddenMovieId, isShared }) {
     );
   }
 
-  return (
+return (
     <div 
       ref={setNodeRef} 
       onClick={handleTapToPlace} 
       className="mt-4 rounded-2xl border border-dashed border-white/8 bg-white/3 p-2 transition-colors w-full sm:w-fit"
     >
-      <p className="text-gray-400 text-xs uppercase tracking-widest mb-2 px-1">
-        Unranked — {movies.length} films
-        {!isEditing && isMobile && selectedMovieId && (
-          <span className="ml-2 text-white">← tap a tier to place</span>
+      {/* WRAP THE HEADER IN A FLEXBOX TO PUT THE TIP ON THE RIGHT */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-2 px-1 gap-2">
+        <p className="text-gray-400 text-xs uppercase tracking-widest">
+          Unranked — {movies.length} films
+          {!isEditing && isMobile && selectedMovieId && (
+            <span className="ml-2 text-white normal-case tracking-normal">← tap a tier to place</span>
+          )}
+        </p>
+
+        {/* --- NEW: THE SUBTLE FILM MAIL TIP --- */}
+        {!isShared && movies.length > 0 && (
+          <p className="text-amber-400/60 text-[10px] sm:text-[11px] italic pr-1">
+            📬 Drag a favorite to the Mailbox on the top right.
+          </p>
         )}
-      </p>
+        {/* ------------------------------------ */}
+      </div>
 
       <SortableContext
         items={movies.map((m) => m.tmdbId)}

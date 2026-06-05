@@ -451,10 +451,64 @@ isShared={isShared} /* <--- ADD IT RIGHT HERE! */
 
         <div className="mx-auto mt-4 mb-5 h-px w-48 bg-amber-400/40" />
 
-        <p className="text-center text-xl text-amber-100/80">
-          Download your Tierbox image too?
-           Link has been copied
+        <p className="text-center text-xl text-amber-100/90 drop-shadow-md">
+          Download the Tierbox image to put on your Instagram story.
         </p>
+        
+        <p className="mt-4 text-center text-xs font-bold uppercase tracking-[0.2em] text-amber-500/60">
+          ✓ Link copied to clipboard
+        </p>
+
+          {/* --- NEW: MINI TIERBOX PREVIEW --- */}
+        <div 
+          className="mx-auto mt-6 w-full max-w-[280px] -rotate-1 cursor-pointer overflow-hidden rounded-md border border-[#9c7a42]/40 bg-[#050816] shadow-[0_10px_30px_rgba(0,0,0,0.8)] transition-transform duration-300 hover:rotate-0 hover:scale-105"
+          onClick={() => onSharePromptChoice?.(true)}
+          title="Download Image"
+        >
+          {/* Header */}
+          <div className="flex items-center gap-2 bg-[#050816] px-2 py-1.5 text-white">
+            <img src="/lb.png" alt="" className="h-4 w-4 rounded-[3px] object-contain" />
+            <div className="text-[8px] font-bold leading-none">Your Tierbox</div>
+          </div>
+          
+          {/* Tiers Mini-Map */}
+          {tierList.slice(0, 6).map(tier => {
+            const moviesInTier = tierMovies[tier.id] || []
+            return (
+              <div key={tier.id} className="flex h-7 w-full border-t border-white/10 bg-slate-900/50">
+                <div
+                  className="flex w-12 shrink-0 items-center justify-center text-[6px] font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+                  style={{
+                    background: `linear-gradient(180deg, ${tier.color}, ${tier.color}dd)`
+                  }}
+                >
+                  <span className="truncate px-1 uppercase drop-shadow-md">{tier.label}</span>
+                </div>
+                <div className="flex flex-1 items-center gap-1 overflow-hidden bg-white/5 px-1 py-0.5">
+                  {moviesInTier.slice(0, 9).map(m => (
+                    <img
+                      key={m.tmdbId}
+                      src={m.posterPath ? `https://image.tmdb.org/t/p/w92${m.posterPath}` : ''}
+                      alt=""
+                      className="h-5 w-[14px] shrink-0 rounded-[2px] object-cover shadow-sm"
+                    />
+                  ))}
+                  {moviesInTier.length > 9 && (
+                    <span className="text-[7px] font-semibold text-white/50">+{moviesInTier.length - 9}</span>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+          
+          {/* Overflow Indicator */}
+          {tierList.length > 6 && (
+            <div className="flex h-4 items-center justify-center border-t border-white/10 bg-white/5 text-[7px] font-semibold text-white/40">
+              +{tierList.length - 6} more tiers
+            </div>
+          )}
+        </div>
+        {/* ----------------------------------- */}
 
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
           <button

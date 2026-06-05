@@ -3174,18 +3174,40 @@ function handleFilmMailMovieDrop(movie) {
           </p>
         )}
 
-        {/* Footer */}
+       {/* Footer */}
         <footer className="mt-10 text-center">
           <p className="text-sm italic text-slate-400 transition-opacity duration-300">
             {footerQuote}
           </p>
         </footer>
+        
+        {/* UPDATE YOUR STYLE BLOCK TO THIS */}
         <style>{`
           @keyframes tierbox-border-sweep {
             0% { stroke-dashoffset: 410; opacity: 0; }
             10% { opacity: 1; }
             75% { opacity: 1; }
             100% { stroke-dashoffset: 0; opacity: 0; }
+          }
+          
+          /* NEW: Mailbox Wiggle Animation */
+          @keyframes mailbox-wiggle {
+            0%, 90% { transform: rotate(0deg) scale(1); }
+            92% { transform: rotate(-8deg) scale(1.1); }
+            94% { transform: rotate(8deg) scale(1.1); }
+            96% { transform: rotate(-8deg) scale(1.1); }
+            98% { transform: rotate(8deg) scale(1.1); }
+            100% { transform: rotate(0deg) scale(1); }
+          }
+          
+          .le-film-mail-launcher {
+            animation: mailbox-wiggle 8s infinite;
+            transform-origin: center;
+          }
+          
+          /* Stop wiggling if they hover over it */
+          .le-film-mail-launcher:hover {
+            animation: none !important;
           }
         `}</style>
 
