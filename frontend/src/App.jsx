@@ -830,7 +830,7 @@ const [screen, setScreen] = useState(() => {
   const [watchedMonth, setWatchedMonth] = useState(() => initialSnapshot?.watchedMonth || '')
   const [exportFile, setExportFile] = useState(null)
   const [listUrl, setListUrl] = useState(() => initialSnapshot?.listUrl || '')
-  const [sourceMode, setSourceModeF] = useState(() => initialSnapshot?.sourceMode || 'export')
+  const [sourceMode, setSourceMode] = useState(() => initialSnapshot?.sourceMode || 'export')
   const [pendingGeneration, setPendingGeneration] = useState(() => savedPendingGeneration)
   const [showExportButtonHighlight, setShowExportButtonHighlight] = useState(false)
   const [isYearMenuOpen, setIsYearMenuOpen] = useState(false)
