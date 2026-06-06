@@ -830,7 +830,7 @@ const [screen, setScreen] = useState(() => {
   const [watchedMonth, setWatchedMonth] = useState(() => initialSnapshot?.watchedMonth || '')
   const [exportFile, setExportFile] = useState(null)
   const [listUrl, setListUrl] = useState(() => initialSnapshot?.listUrl || '')
-  const [sourceMode, setSourceMode] = useState(() => initialSnapshot?.sourceMode || 'export')
+  const [sourceMode, setSourceModeF] = useState(() => initialSnapshot?.sourceMode || 'export')
   const [pendingGeneration, setPendingGeneration] = useState(() => savedPendingGeneration)
   const [showExportButtonHighlight, setShowExportButtonHighlight] = useState(false)
   const [isYearMenuOpen, setIsYearMenuOpen] = useState(false)
@@ -2187,9 +2187,17 @@ const [screen, setScreen] = useState(() => {
   }
 
   function buildShareCaption(shareUrl) {
-    const monthLabel = selectedMonthLabel === 'All year' ? 'All year' : selectedMonthLabel
-    return `Check out my Tierbox for ${loggedInYear} (${monthLabel}), ${shareUrl}, if you disagree, make your own.`
+  // Handle List Mode
+  if (sourceMode === 'list') {
+    // Grab the list name from the title or URL
+    const listName = sourceTitle.trim() || extractListNameFromUrl(listUrl); //
+    return `Check out my Tierbox for ${listName} at ${shareUrl}, do you agree? Make your own if you don't!`;
   }
+
+  // Handle Export Mode
+  const monthText = selectedMonthLabel === 'All year' ? '' : ` (${selectedMonthLabel})`; //[cite: 7]
+  return `Checkout my Tierbox for ${loggedInYear}${monthText} at ${shareUrl}, do you agree? Make your own if you don't!`; //[cite: 7]
+}
   async function handleShareBoard() {
     setShareMessage('Generating link...') // <-- ADD THIS FOR INSTANT FEEDBACK!
     try {
