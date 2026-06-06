@@ -778,12 +778,15 @@ export default function App() {
     return false
   })
 
-  // 2. Read/Write to localStorage so the new tab remembers they paid the toll
-  const [hasContributedToMail, setHasContributedToMail] = useState(() => {
+  // 2. Track an array of specific periods they have contributed to
+  const [contributedPeriods, setContributedPeriods] = useState(() => {
     if (typeof window !== 'undefined') {
-      return window.localStorage.getItem('letierboxd.has-contributed') === '1'
+      try {
+        const saved = window.localStorage.getItem('letierboxd.contributed-periods')
+        if (saved) return JSON.parse(saved)
+      } catch { }
     }
-    return false
+    return []
   })
 
   // 3. New state to trigger the post-download popup
@@ -797,21 +800,28 @@ export default function App() {
   const [sharedBoardSnapshot, setSharedBoardSnapshot] = useState(null)
   const [sharedBoardLoading, setSharedBoardLoading] = useState(Boolean(sharedBoardCode))
   const [sharedBoardError, setSharedBoardError] = useState('')
-  const [screen, setScreen] = useState(() => {
+const [screen, setScreen] = useState(() => {
     if (sharedBoardCode) return 'home'
 
     if (typeof window !== 'undefined') {
       const pathScreen = getScreenFromPathname(window.location.pathname)
+      
       // If user navigated manually to /tierbox, only honor it when there's
-      // a saved pending generation or saved board data to restore. Otherwise
-      // fall back to 'home' so we don't show a misleading loading state.
+      // a saved pending generation or saved board data to restore.
       if (pathScreen === 'tierbox') {
         const hasSavedBoard = Boolean(savedPendingGeneration) || hasBoardData(initialSnapshot?.board)
         if (hasSavedBoard) return 'tierbox'
         return 'home'
       }
+      
       if (pathScreen !== 'home') return pathScreen
+      
+      // FIX: If the URL is the root ('/'), strictly enforce the home screen.
+      // Stop the app from aggressively auto-resuming old sessions!
+      if (pathScreen === 'home') return 'home'
     }
+    
+    // Fallback for non-browser environments
     return hasBoardData(initialSnapshot?.board)
       ? 'tierbox'
       : (initialSnapshot?.screen === 'board' ? 'tierbox' : (initialSnapshot?.screen || 'home'))
@@ -1044,6 +1054,11 @@ export default function App() {
     return Number.isInteger(monthIndex) && monthIndex >= 1 && monthIndex <= 12 ? monthIndex : 0
   })()
   const filmMailPeriodYear = Number.parseInt(String(loggedInYear), 10) || new Date().getFullYear()
+  // NEW: Create a unique key for this exact time period (e.g. "2026-0" or "2026-5")
+  // const currentPeriodKey = `${filmMailPeriodYear}-${filmMailPeriodMonth}`
+
+  // NEW: Check if they contributed to THIS specific period (or if the database already knows they did)
+  // const hasContributedToCurrentPeriod = contributedPeriods.includes(currentPeriodKey) || Boolean(filmMailSurface?.currentRecommendation)
   const yearOptions = useMemo(() => {
     const currentYear = new Date().getFullYear()
     const years = []
@@ -1064,6 +1079,13 @@ export default function App() {
     filmMailCurrentRecommendation.periodYear === filmMailPeriodYear &&
     filmMailCurrentRecommendation.periodMonth === filmMailPeriodMonth
   )
+
+  // 1. Define the unique key for this exact time period
+  const currentPeriodKey = `${filmMailPeriodYear}-${filmMailPeriodMonth}`
+
+  // 2. FIX: Use the specific "MatchesCurrentSlot" check instead of the broad object check!
+  const hasContributedToCurrentPeriod = contributedPeriods.includes(currentPeriodKey) || filmMailReplacementMatchesCurrentSlot
+
   const derivedBoardHeading = getExportHeading()
   const isFutureSelection = (() => {
     if (sourceMode !== 'export') return false
@@ -2339,8 +2361,12 @@ export default function App() {
         message: filmMailMessage.trim().slice(0, 120),
         viewer_key: filmMailViewerKey,
       })
-      setHasContributedToMail(true) // <-- ADD THIS HERE: They paid the toll!
-      try { window.localStorage.setItem('letierboxd.has-contributed', '1') } catch { } // <-- ADD THIS
+      // Save this specific period to their unlocked list
+      setContributedPeriods(prev => {
+        const updated = [...new Set([...prev, currentPeriodKey])]
+        try { window.localStorage.setItem('letierboxd.contributed-periods', JSON.stringify(updated)) } catch { }
+        return updated
+      })
       closeFilmMailPassForward()
       closeFilmMailPassForward()
       setFilmMailMessage('')
@@ -2463,8 +2489,7 @@ export default function App() {
   if (showCommunityMailbox) {
     return (
       <CommunityMailbox
-        hasContributed={hasContributedToMail}
-        sourceMode={sourceMode} // <-- PASS THIS DOWN
+        hasContributed={hasContributedToCurrentPeriod} /* <-- UPDATE THIS */ sourceMode={sourceMode} // <-- PASS THIS DOWN
         screen={screen}
         onClose={() => setShowCommunityMailbox(false)}
         onRequestUnlock={() => {
@@ -2728,23 +2753,22 @@ export default function App() {
                         <div className="w-full max-w-sm rounded-[2rem] border border-amber-400/20 bg-[#050816] p-6 text-center shadow-[0_0_50px_rgba(0,0,0,0.8)] ring-1 ring-white/10">
 
                           <h3 className="text-2xl font-bold text-amber-500" style={{ fontFamily: 'Georgia, serif' }}>
-                            {hasContributedToMail ? 'POSTBOXD IS OPEN' : 'UNLOCK POSTBOXD'}
+                            {hasContributedToCurrentPeriod ? 'POSTBOXD IS OPEN' : `UNLOCK ${selectedPeriodLabel}`}
                           </h3>
 
                           <p className="mt-3 text-sm leading-relaxed text-slate-300">
-                            {hasContributedToMail
-                              ? "You've dropped a film in the mail! You have full access to Postboxd. Want to see what the community is watching?"
-                              : "There is a secret gallery of films passed forward by the community. To unlock it, close this prompt and drop a favorite film into the Postbox at the top of your board!"}
+                            {hasContributedToCurrentPeriod
+                              ? `You've dropped a film for ${selectedPeriodLabel}! You have full access to Postboxd. Want to see what the community is watching?`
+                              : `There is a secret gallery of films passed forward by the community. To unlock it for ${selectedPeriodLabel}, close this prompt and drop a favorite film into the wiggling Mailbox at the top of your board!`}
                           </p>
 
                           <div className="mt-8 flex flex-col gap-3">
                             <button
                               onClick={() => {
                                 setGalleryPromptOpen(false)
-                                if (hasContributedToMail) {
+                                if (hasContributedToCurrentPeriod) {
                                   setShowCommunityMailbox(true)
                                 } else {
-                                  // Break the trap: just scroll them to the actual functional dropzone
                                   window.scrollTo({ top: 0, behavior: 'smooth' })
                                   setHighlightMailbox(true)
                                   setTimeout(() => setHighlightMailbox(false), 2500)
@@ -2752,7 +2776,7 @@ export default function App() {
                               }}
                               className="rounded-xl bg-amber-500 px-4 py-3 text-sm font-bold uppercase tracking-wider text-slate-950 transition hover:bg-amber-400"
                             >
-                              {hasContributedToMail ? 'Enter Postboxd' : 'Take me to the Postbox'}
+                              {hasContributedToCurrentPeriod ? 'Enter Postboxd' : 'Take me to the Mailbox'}
                             </button>
 
                             <button
@@ -3171,32 +3195,80 @@ export default function App() {
                     </button>
                   </>
                 ) : (
-                  /* List mode inputs */
                   <div className="space-y-4">
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold uppercase tracking-[0.28em] text-slate-400">
-                        Public Letterboxd list link
-                      </label>
-                      <input
-                        className="min-h-12 w-full rounded-2xl border border-white/12 bg-white/5 px-4 py-3 text-base text-white placeholder:text-slate-500 outline-none transition focus:border-amber-400/60 focus:ring-2 focus:ring-amber-400/20"
-                        placeholder="https://letterboxd.com/official/list/top-250-films…"
-                        value={listUrl}
-                        onChange={(event) => { setListUrl(event.target.value); setError(null) }}
-                      />
-                      <p className="text-xs leading-5 text-slate-500">
-                        Any public list page on Letterboxd works.
-                      </p>
-                    </div>
+                    <div className="space-y-4">
+                      <div className="space-y-1.5">
+                        {/* Removed the external link, just the clean label now */}
+                        <label className="text-xs font-semibold uppercase tracking-[0.28em] text-slate-400">
+                          Public Letterboxd list link
+                        </label>
 
-                    <button
-                      type="submit"
-                      disabled={isLoading}
-                      className="min-h-14 w-full rounded-2xl bg-amber-400 px-4 py-3 text-base font-semibold text-slate-900 transition hover:bg-amber-300 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:px-5 sm:py-4 sm:text-lg"
-                    >
-                      {isLoading ? 'Building your Tierbox…' : 'Build My Tierbox →'}
-                    </button>
-                  </div>
-                )}
+                        <input
+                          className="min-h-12 w-full rounded-2xl border border-white/12 bg-white/5 px-4 py-3 text-base text-white placeholder:text-slate-500 outline-none transition focus:border-amber-400/60 focus:ring-2 focus:ring-amber-400/20"
+                          placeholder="https://letterboxd.com/official/list/top-250-films…"
+                          value={listUrl}
+                          onChange={(event) => { setListUrl(event.target.value); setError(null) }}
+                        />
+
+                        <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+
+                          {/* Left Side: Either the tip OR the active title */}
+                          <div className="flex-1 pt-1 sm:pt-2">
+                            {listUrl ? (
+                              <p className="text-xs font-semibold text-amber-400/90 drop-shadow-sm">
+                                Ready to rank: {extractListNameFromUrl(listUrl)}
+                              </p>
+                            ) : (
+                              <p className="text-xs leading-5 text-slate-500">
+                                Any public list page on Letterboxd works.
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Right Side: The Fixed Roulette Button */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const communityRoulette = [
+                                'https://letterboxd.com/oscars/list/oscar-winning-films-best-picture/',
+                                'https://letterboxd.com/festival_cannes/list/70-years-of-the-palme-dor-70-ans-de-la-palme/',
+                                'https://letterboxd.com/briantt/list/studio-ghibli-ranked/',
+                                'https://letterboxd.com/jack/list/pixar/',
+                                'https://letterboxd.com/davidehrlich/list/christopher-nolan-films-ranked/',
+                                'https://letterboxd.com/indiewire/list/all-of-quentin-tarantinos-movies-ranked/',
+                                'https://letterboxd.com/parkes/list/denis-villeneuves-filmography-ranked/',
+                                'https://letterboxd.com/thebigpic/list/mission-impossible-movie-rankings/',
+                                'https://letterboxd.com/bfi/list/marvel-cinematic-universe/',
+                                'https://letterboxd.com/larsenonfilm/list/marvel-cinematic-universe-ranked/',
+                                // 'https://letterboxd.com/schaffrillas/list/fine-my-mission-impossible-ranking/'
+                              ];
+                              const randomList = communityRoulette[Math.floor(Math.random() * communityRoulette.length)]
+                              setListUrl(randomList)
+                              setError(null)
+                            }}
+                            className="w-full shrink-0 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm font-semibold text-amber-200 transition hover:bg-amber-400/25 hover:text-amber-100 sm:w-fit sm:px-3 sm:py-1.5 sm:text-[11px]"
+                          >
+                            🪄 Rank what others are ranking
+                          </button>
+                        </div>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={isLoading}
+                        className="min-h-14 w-full rounded-2xl bg-amber-400 px-4 py-3 text-base font-semibold text-slate-900 transition hover:bg-amber-300 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:px-5 sm:py-4 sm:text-lg"
+                      >
+                        {isLoading ? 'Building your Tierbox…' : 'Build My Tierbox →'}
+                      </button>
+                    </div>
+                    {/* <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="min-h-14 w-full rounded-2xl bg-amber-400 px-4 py-3 text-base font-semibold text-slate-900 transition hover:bg-amber-300 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:px-5 sm:py-4 sm:text-lg"
+                  >
+                    {isLoading ? 'Building your Tierbox…' : 'Build My Tierbox →'}
+                  </button> */}
+                  </div>)}
               </form>
             </div>
           </div>
@@ -3300,21 +3372,13 @@ export default function App() {
           </p>
           {/* THE DYNAMIC ENTRY BUTTON */}
           <button
-            // onClick={() => {
-            //   if (hasContributedToMail) {
-            //     setShowCommunityMailbox(true)
-            //   } else {
-            //     setFilmMailPassError('Drop a film in the Mailbox first to unlock the Community Gallery!')
-            //     setFilmMailPassOpen(true) // Automatically pop open the mailbox to prompt them!
-            //   }
-            // }}
             onClick={() => setShowCommunityMailbox(true)}
-            className={`text-xs font-semibold tracking-widest uppercase transition-colors ${hasContributedToMail
+            className={`text-xs font-semibold tracking-widest uppercase transition-colors ${hasContributedToCurrentPeriod
               ? 'text-amber-500 hover:text-amber-400 drop-shadow-[0_0_8px_rgba(245,158,11,0.5)]'
               : 'text-slate-500 hover:text-slate-300'
               }`}
           >
-            {hasContributedToMail ? 'View the Public PostboxD' : ' Browse the Public Postbox'}
+            {hasContributedToCurrentPeriod ? '🔓 View the Public Postbox' : `🔒 Unlock the ${selectedPeriodLabel} Postbox`}
           </button>
         </footer>
 
