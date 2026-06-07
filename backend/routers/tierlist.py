@@ -405,6 +405,17 @@ async def post_tierlist(
             request.headers.get("user-agent") if request else None,
         )
         if list_url:
+            # --- NEW: EXPAND SHORTENED BOXD.IT LINKS ---
+            if "boxd.it" in list_url.lower():
+                try:
+                    # httpx follows the redirect to the true letterboxd.com URL
+                    async with httpx.AsyncClient(follow_redirects=True, timeout=10) as client:
+                        resp = await client.get(list_url)
+                        list_url = str(resp.url)
+                except Exception as e:
+                    logger.error("Failed to resolve boxd.it link: %s", str(e))
+                    raise HTTPException(status_code=400, detail="Could not resolve shortened boxd.it link. Is it valid?")
+
             try:
                 films, list_title = await parse_letterboxd_list_url(list_url)
             except ValueError as exc:

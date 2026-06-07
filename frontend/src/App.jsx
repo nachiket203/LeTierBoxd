@@ -413,13 +413,24 @@ function humanizeSlug(value) {
 function extractListNameFromUrl(listUrl) {
   try {
     const url = new URL(listUrl)
+    
+    // If it's a shortlink, we don't know the name yet. Return null.
+    if (url.hostname === 'boxd.it' || url.hostname === 'www.boxd.it') {
+      return null
+    }
+
     const parts = url.pathname.split('/').filter(Boolean)
     const listIndex = parts.indexOf('list')
     if (listIndex >= 0 && parts[listIndex + 1]) {
+      const humanizeSlug = (str) => {
+        return str.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
+      }
       return humanizeSlug(parts[listIndex + 1])
     }
   } catch { }
-  return 'Letterboxd List'
+  
+  // CHANGED: Return null instead of 'Letterboxd List' so the UI knows to hide it
+  return null
 }
 
 function hasBoardData(board) {
@@ -3073,7 +3084,7 @@ const [screen, setScreen] = useState(() => {
                     <label className="block cursor-pointer">
                       <input
                         type="file"
-                        accept=".zip,.csv,.xlsx,.xlsm"
+                        accept=".zip"
                         className="hidden"
                         onChange={(event) => {
                           void handleExportFileChange(event.target.files?.[0] ?? null)
@@ -3089,7 +3100,7 @@ const [screen, setScreen] = useState(() => {
                               {exportFile ? exportFile.name : 'Tap to choose your export file'}
                             </div>
                             <div className="mt-1 text-[10px] uppercase tracking-[0.24em] text-slate-500 sm:text-xs sm:tracking-[0.28em]">
-                              ZIP · CSV · XLSX accepted
+                              UPLOAD YOUR EXPORT ZIP FILE
                             </div>
                           </div>
                         </div>
@@ -3221,17 +3232,17 @@ const [screen, setScreen] = useState(() => {
                         <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 
                           {/* Left Side: Either the tip OR the active title */}
-                          <div className="flex-1 pt-1 sm:pt-2">
-                            {listUrl ? (
-                              <p className="text-xs font-semibold text-amber-400/90 drop-shadow-sm">
-                                Ready to rank: {extractListNameFromUrl(listUrl)}
-                              </p>
-                            ) : (
-                              <p className="text-xs leading-5 text-slate-500">
-                                Any public list page on Letterboxd works.
-                              </p>
-                            )}
-                          </div>
+                      <div className="flex-1 pt-1 sm:pt-2">
+                        {listUrl && extractListNameFromUrl(listUrl) ? (
+                          <p className="text-xs font-semibold text-amber-400/90 drop-shadow-sm">
+                            Ready to rank: {extractListNameFromUrl(listUrl)}
+                          </p>
+                        ) : (
+                          <p className="text-xs leading-5 text-slate-500">
+                            Any public list page on Letterboxd works.
+                          </p>
+                        )}
+                      </div>
 
                           {/* Right Side: The Fixed Roulette Button */}
                           <button

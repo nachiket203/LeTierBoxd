@@ -353,18 +353,16 @@ def parse_uploaded_letterboxd_export(
     logger.info("Parsing uploaded Letterboxd export: filename=%s, year_filter=%s", filename, year_filter)
 
     lower_name = filename.lower() if filename else ""
-    if lower_name.endswith(".zip"):
-        extracted_bytes = _extract_diary_workbook_from_zip(file_bytes)
-        if extracted_bytes[:2] == b"PK":
-            films.extend(_parse_excel_workbook(extracted_bytes, year_filter, release_year_filter=None, watched_month_filter=watched_month_filter))
-        else:
-            films.extend(_parse_csv_text(extracted_bytes.decode("utf-8-sig", errors="ignore"), year_filter, release_year_filter=None, watched_month_filter=watched_month_filter))
-    elif lower_name.endswith((".xlsx", ".xlsm")):
-        films.extend(_parse_excel_workbook(file_bytes, year_filter, release_year_filter=None, watched_month_filter=watched_month_filter))
-    elif lower_name.endswith(".csv"):
-        films.extend(_parse_csv_text(file_bytes.decode("utf-8-sig", errors="ignore"), year_filter, release_year_filter=None, watched_month_filter=watched_month_filter))
+    
+    # --- NEW: STRICTLY ENFORCE .ZIP ONLY ---
+    if not lower_name.endswith(".zip"):
+        raise ValueError("Only Letterboxd .zip export files are accepted. Please upload the full .zip file.")
+
+    extracted_bytes = _extract_diary_workbook_from_zip(file_bytes)
+    if extracted_bytes[:2] == b"PK":
+        films.extend(_parse_excel_workbook(extracted_bytes, year_filter, release_year_filter=None, watched_month_filter=watched_month_filter))
     else:
-        raise ValueError("Please upload the Letterboxd export zip or diary workbook.")
+        films.extend(_parse_csv_text(extracted_bytes.decode("utf-8-sig", errors="ignore"), year_filter, release_year_filter=None, watched_month_filter=watched_month_filter))
 
     deduped: List[Dict[str, Any]] = []
     seen: set[tuple] = set()
