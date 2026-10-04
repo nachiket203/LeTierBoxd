@@ -10,6 +10,8 @@ __pycache__/
 *.egg-info/
 .venv/
 venv/
+backend/.venv/
+backend/venv/
 .env
 .env.*
 
@@ -25,6 +27,10 @@ coverage/
 *.sqlite
 *.sqlite3
 letierboxd.db
+*.db.bak
+*.sqlite.bak
+*.zip
+letierboxd sample input/
 backend/tmp/
 
 # Logs
